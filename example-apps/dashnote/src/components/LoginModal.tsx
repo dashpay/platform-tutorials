@@ -23,6 +23,20 @@ export function LoginModal({ open, onClose }: LoginModalProps) {
   const [useDifferentIdentity, setUseDifferentIdentity] = useState(false);
   const [expectedIdentityId, setExpectedIdentityId] = useState("");
   const [ambiguousWif, setAmbiguousWif] = useState<string | null>(null);
+
+  const [prevOpen, setPrevOpen] = useState(open);
+  if (open !== prevOpen) {
+    setPrevOpen(open);
+    if (open) {
+      setRememberMe(true);
+      setUseDifferentIdentity(false);
+      setError(null);
+      setSecret("");
+      setExpectedIdentityId("");
+      setAmbiguousWif(null);
+    }
+  }
+
   const showRememberedPanel = Boolean(
     session.rememberedIdentityId && !useDifferentIdentity,
   );
@@ -65,17 +79,6 @@ export function LoginModal({ open, onClose }: LoginModalProps) {
       setAmbiguousWif(secret.trim());
     }
   }, [secret, wifPreview.status]);
-
-  useEffect(() => {
-    if (open) {
-      setRememberMe(true);
-      setUseDifferentIdentity(false);
-      setError(null);
-      setSecret("");
-      setExpectedIdentityId("");
-      setAmbiguousWif(null);
-    }
-  }, [open]);
 
   async function handleLogin(event: FormEvent) {
     event.preventDefault();
