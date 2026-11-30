@@ -7,25 +7,21 @@ import {
 import type { DashSdk } from "../src/dash/types";
 
 describe("DashRate history normalization", () => {
-  it("sorts timestamp-keyed review history newest first", () => {
-    const history = normalizeHistory(
-      new Map([
-        [
-          1000n,
-          {
-            revision: 1,
-            toJSON: () => ({ rating: 3, reviewText: "Initial" }),
-          },
-        ],
-        [
-          2000n,
-          {
-            revision: 2,
-            toJSON: () => ({ rating: 5, reviewText: "Updated" }),
-          },
-        ],
-      ]),
-    );
+  it("sorts review history entries newest first", () => {
+    const history = normalizeHistory({
+      entries: [
+        {
+          timeMs: 1000n,
+          revision: 1n,
+          document: { toJSON: () => ({ rating: 3, reviewText: "Initial" }) },
+        },
+        {
+          timeMs: 2000n,
+          revision: 2n,
+          document: { toJSON: () => ({ rating: 5, reviewText: "Updated" }) },
+        },
+      ],
+    });
 
     expect(history).toEqual([
       {
@@ -42,11 +38,22 @@ describe("DashRate history normalization", () => {
       },
     ]);
   });
+
+  it("orders same-block revisions newest first", () => {
+    const entry = (revision: bigint) => ({
+      timeMs: 1000n,
+      revision,
+      document: { toJSON: () => ({ rating: 4, reviewText: "Same block" }) },
+    });
+    const history = normalizeHistory({ entries: [entry(2n), entry(3n)] });
+
+    expect(history.map((item) => item.revision)).toEqual([3, 2]);
+  });
 });
 
 describe("fetchReviewHistory limit clamp", () => {
   function sdkCapturingLimit() {
-    const historyMock = vi.fn().mockResolvedValue(new Map());
+    const historyMock = vi.fn().mockResolvedValue({ entries: [] });
     const sdk = { documents: { history: historyMock } } as unknown as DashSdk;
     return { sdk, historyMock };
   }
