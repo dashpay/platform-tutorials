@@ -17,7 +17,12 @@ export interface TokenOpsGroupInfo {
 
 export interface RuleAuthority {
   type:
-    "ContractOwner" | "Group" | "Identity" | "MainGroup" | "NoOne" | "Unknown";
+    | "ContractOwner"
+    | "Group"
+    | "Identity"
+    | "MainGroup"
+    | "NoOne"
+    | "Unknown";
   groupPosition?: number;
   identityId?: string;
   raw?: unknown;

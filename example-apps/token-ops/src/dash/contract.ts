@@ -58,7 +58,12 @@ export const GROUP_DEFINITIONS = {
 export type GroupKind = keyof typeof GROUP_DEFINITIONS;
 
 export type TokenActionKind =
-  "mint" | "burn" | "freeze" | "unfreeze" | "destroyFrozen" | "emergency";
+  | "mint"
+  | "burn"
+  | "freeze"
+  | "unfreeze"
+  | "destroyFrozen"
+  | "emergency";
 
 export type ReassignableRuleKind =
   | "manualMinting"

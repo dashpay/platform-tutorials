@@ -29,7 +29,12 @@ export interface DashDocumentTokenPaymentInfo {
   minimumTokenCost?: bigint;
   maximumTokenCost?: bigint;
   gasFeesPaidBy?:
-    "documentOwner" | "contractOwner" | "preferContractOwner" | 0 | 1 | 2;
+    | "documentOwner"
+    | "contractOwner"
+    | "preferContractOwner"
+    | 0
+    | 1
+    | 2;
 }
 
 export interface DashContractLike {

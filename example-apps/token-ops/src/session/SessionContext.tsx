@@ -38,7 +38,11 @@ function loadSdkCore(): Promise<SdkCore> {
 }
 
 export type SessionStatus =
-  "idle" | "connecting" | "readonly" | "authenticated" | "error";
+  | "idle"
+  | "connecting"
+  | "readonly"
+  | "authenticated"
+  | "error";
 
 export interface LoginOptions {
   identityIndex?: number;
