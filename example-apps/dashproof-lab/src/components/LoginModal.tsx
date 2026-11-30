@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 
 import { registerContract } from "../dash/contract";
 import { errorMessage } from "../dash/logger";
@@ -22,9 +22,11 @@ export function LoginModal({ open, onClose }: LoginModalProps) {
   const [registering, setRegistering] = useState(false);
   const loggedIn = session.status === "authenticated";
 
-  useEffect(() => {
+  const [prevContractId, setPrevContractId] = useState(session.contractId);
+  if (session.contractId !== prevContractId) {
+    setPrevContractId(session.contractId);
     setContractInput(session.contractId ?? "");
-  }, [session.contractId]);
+  }
 
   function applyContractId() {
     session.setContractId(contractInput.trim() || null);
