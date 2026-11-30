@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import { setPrice } from "../dash/setPrice";
 import { errorMessage } from "../dash/logger";
 import type { Card } from "../dash/queries";
@@ -30,12 +30,14 @@ export function SetPriceModal({ card, onClose, onPriced }: SetPriceModalProps) {
   const [submitting, setSubmitting] = useState(false);
   const [result, setResult] = useState<OperationResult | null>(null);
 
-  useEffect(() => {
+  const [prevCard, setPrevCard] = useState(card);
+  if (card !== prevCard) {
+    setPrevCard(card);
     if (card) {
       setAmount("");
       setResult(null);
     }
-  }, [card]);
+  }
 
   async function submitPrice(price: number | bigint) {
     if (!card || !session.sdk || !session.keyManager || !session.contractId)
