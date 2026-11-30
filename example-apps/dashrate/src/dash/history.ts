@@ -4,7 +4,11 @@
  * SDK method:
  *   sdk.documents.history({ dataContractId, documentTypeName, documentId, startAtMs, limit })
  */
-import type { DashDocumentLike, DashReviewQueryJson, DashSdk } from "./types";
+import type {
+  DashHistoryEntryLike,
+  DashReviewQueryJson,
+  DashSdk,
+} from "./types";
 
 export const REVIEW_HISTORY_LIMIT = 10;
 
@@ -15,23 +19,26 @@ export interface ReviewHistoryEntry {
   reviewText: string;
 }
 
-export function normalizeHistory(
-  history: Map<bigint, DashDocumentLike>,
-): ReviewHistoryEntry[] {
-  return Array.from(history.entries())
-    .map(([blockTimeKey, document]) => {
+export function normalizeHistory(history: {
+  entries: DashHistoryEntryLike[];
+}): ReviewHistoryEntry[] {
+  return history.entries
+    .map(({ timeMs, revision, document }) => {
       const json: DashReviewQueryJson =
         typeof document.toJSON === "function"
           ? (document.toJSON() as DashReviewQueryJson)
           : (document as DashReviewQueryJson);
       return {
-        blockTimeMs: Number(blockTimeKey),
-        revision: Number(json.$revision ?? document.revision ?? 0),
+        blockTimeMs: Number(timeMs),
+        revision: Number(revision),
         rating: Number(json.rating ?? 0),
         reviewText: typeof json.reviewText === "string" ? json.reviewText : "",
       };
     })
-    .sort((left, right) => right.blockTimeMs - left.blockTimeMs);
+    .sort(
+      (left, right) =>
+        right.blockTimeMs - left.blockTimeMs || right.revision - left.revision,
+    );
 }
 
 export async function fetchReviewHistory({

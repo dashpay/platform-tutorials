@@ -21,6 +21,12 @@ export interface DashDocumentLike {
   [key: string]: unknown;
 }
 
+export interface DashHistoryEntryLike {
+  timeMs: bigint;
+  revision: bigint;
+  document: DashDocumentLike;
+}
+
 export type DashReviewQueryResults =
   | DashReviewQueryDocument[]
   | Map<string, DashReviewQueryDocument | undefined>
@@ -88,7 +94,7 @@ export interface DashSdk {
       documentId: string;
       startAtMs?: number;
       limit?: number;
-    }): Promise<Map<bigint, DashDocumentLike>>;
+    }): Promise<{ entries: DashHistoryEntryLike[] }>;
     create(args: {
       document: unknown;
       identityKey: IdentityPublicKey | undefined;

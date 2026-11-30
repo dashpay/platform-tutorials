@@ -465,7 +465,7 @@ describe("contract-level settings", () => {
 });
 
 // The parser skips meta-schema checks, hence the explicit assertions above.
-describe("5.0.1 WASM parser", () => {
+describe("WASM parser at protocol 14", () => {
   type SdkModule = typeof import("@dashevo/evo-sdk");
   let sdk: SdkModule;
   const OWNER = "7tSPeMiV1eNCGUHJ9RmyUKLvBkHMTspNYDZJwpdqWqJx";
