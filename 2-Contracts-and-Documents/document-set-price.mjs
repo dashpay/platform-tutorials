@@ -1,16 +1,22 @@
 import { setupDashClient } from '../setupDashClient.mjs';
 
 // Price in credits. Platform has no way to take a document off sale: a price
-// of 0 leaves it listed at 0, and a purchase at 0 does not go through. Only a
-// purchase or a transfer clears the price.
-const PRICE = BigInt(process.env.DOCUMENT_PRICE || 100_000_000);
-if (PRICE < 1n) {
+// of 0 leaves it listed at 0. Only a purchase or a transfer clears the price.
+const MAX_PRICE = 2n ** 63n - 1n;
+const priceInput = process.env.DOCUMENT_PRICE ?? '100000000';
+if (
+  !/^\d+$/.test(priceInput) ||
+  BigInt(priceInput) < 1n ||
+  BigInt(priceInput) > MAX_PRICE
+) {
   console.error(
-    'DOCUMENT_PRICE must be at least 1 credit. A price of 0 does not take ' +
-      'the name off sale; it stays listed at 0 and cannot be bought.',
+    `DOCUMENT_PRICE must be a whole number of credits from 1 to ${MAX_PRICE}, ` +
+      `got "${priceInput}". A price of 0 does not take the name off sale; ` +
+      'it stays listed at 0.',
   );
   process.exit(1);
 }
+const PRICE = BigInt(priceInput);
 
 const { sdk, keyManager } = await setupDashClient();
 const { identity, identityKey, signer } = await keyManager.getAuth();

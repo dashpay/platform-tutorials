@@ -144,7 +144,7 @@ describe("card queries", () => {
     });
     expect(cards.map((card) => card.id)).toEqual(["doc-1", "doc-3"]);
     expect(log).toHaveBeenCalledWith("Loading marketplace…");
-    expect(log).toHaveBeenCalledWith("Found 2 card(s) for sale.");
+    expect(log).toHaveBeenCalledWith("Found 2 listed card(s).");
   });
 
   it("isListedAtZero is true only for a $price of 0", () => {

@@ -173,7 +173,7 @@ describe("CardTile", () => {
 
     const chip = screen.getByText("0 cr");
     expect(chip.getAttribute("title")).toMatch(
-      /Listed at 0 — Platform won't complete a purchase at 0/,
+      /Listed at 0 — DashMint Lab can't buy a card at 0/,
     );
     expect(screen.queryByRole("button", { name: "Sell" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Edit price" })).toBeNull();

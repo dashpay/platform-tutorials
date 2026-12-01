@@ -50,7 +50,7 @@ All mutations except mint flow through [withAuthedCard.ts](src/dash/withAuthedCa
 - Mint capacity is real, but rarity is not enforced by the contract: card creation burns one fixed-supply DashMint token, while stats/rarity are still client-generated demo data
 - Browse-only mode sets `keyManager` to null — `withAuthedCard` guards this; check session status before any write operation
 - `listMarketplaceCards` filters client-side for `$price` (no server-side trade-mode index available yet)
-- Platform can't take a card off sale: `setPrice(0)` leaves it listed at 0, and a purchase at 0 doesn't go through. Only a purchase or transfer clears `$price`, so `setPrice` rejects prices below 1 and the UI shows 0-priced cards as listed but not buyable
+- Platform can't take a card off sale: `setPrice(0)` leaves it listed at 0, and a purchase at 0 failed when tried on testnet (protocol 15). Only a purchase or transfer clears `$price`, so `setPrice` rejects prices below 1 and the UI shows 0-priced cards as listed without a Buy button
 - DPNS names are normalized to lowercase + `.dash` suffix before resolving; `classifyRecipientInput` distinguishes identity IDs from names by character set, not length
 - Contract ID stored in `localStorage['dashmint-lab.contractId']` (public, safe to persist); clearing falls back to `DEFAULT_CONTRACT_ID` in [contract.ts](src/dash/contract.ts) so browse-only mode always has something queryable
 - The mint tab is login-gated. Any authenticated identity with DashMint tokens can mint; identities without tokens see minting disabled by balance state or rejected by Platform.

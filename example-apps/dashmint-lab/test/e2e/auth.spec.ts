@@ -295,18 +295,18 @@ test.describe("Authenticated flows (auth-gated)", () => {
 
     const card = page
       .locator("article")
-      .filter({ has: page.getByRole("button", { name: /^set price$/i }) })
+      .filter({ has: page.getByText(/^0 cr$/) })
       .first();
     if ((await card.count()) === 0) {
       test.skip(true, "Signed-in identity owns no card listed at 0.");
     }
 
-    await expect(card.getByText(/^0 cr$/)).toBeVisible();
+    await expect(card.getByRole("button", { name: /^buy$/i })).toHaveCount(0);
     await card.getByRole("button", { name: /^set price$/i }).click();
     const dialog = page.getByRole("dialog", { name: /^set price$/i });
     await expect(dialog).toBeVisible();
     await expect(
-      dialog.getByText(/listed at 0 — platform won.t complete a purchase/i),
+      dialog.getByText(/listed at 0 — dashmint lab can.t buy a card at 0/i),
     ).toBeVisible();
     await expect(
       dialog.getByRole("button", { name: /remove from sale/i }),
@@ -321,9 +321,9 @@ test.describe("Authenticated flows (auth-gated)", () => {
   // ─── SetPrice round-trip (write-tier) ─────────────────────────────────────
 
   // This is the only auth-gated spec that mutates chain state. Platform can't
-  // take a card off sale, so the spec reuses a card that is already listed and
-  // moves it between two positive prices. Only when the identity has no
-  // listed card does it list one, once. No funds move.
+  // take a card off sale, so the spec only reprices a card it already uses,
+  // moving it between two positive prices. It never lists a card: list one at
+  // 12,345 credits by hand to enable it. No funds move.
   const PRICE_A = { value: "12345", chip: /(?<![\d,])12,345\s*cr/ };
   const PRICE_B = { value: "54321", chip: /(?<![\d,])54,321\s*cr/ };
 
@@ -337,45 +337,18 @@ test.describe("Authenticated flows (auth-gated)", () => {
     await expect(page.getByText(/loading…/i)).toBeHidden({ timeout: 90_000 });
 
     const cards = page.locator("article");
-    if ((await cards.count()) === 0) {
-      test.skip(true, "Signed-in identity owns no cards.");
-    }
-
     const editable = cards.filter({
       has: page.getByRole("button", { name: /^edit price$/i }),
     });
-    // Prefer a card this spec already uses, so other listings stay as they are.
     let card = editable.filter({ hasText: PRICE_A.chip }).first();
     if ((await card.count()) === 0) {
       card = editable.filter({ hasText: PRICE_B.chip }).first();
     }
-    if ((await card.count()) === 0) card = editable.first();
-
     if ((await card.count()) === 0) {
-      // No listed card yet: list the first unlisted one.
-      const sellable = cards
-        .filter({ has: page.getByRole("button", { name: /^sell$/i }) })
-        .first();
-      if ((await sellable.count()) === 0) {
-        test.skip(true, "No owned card can be listed.");
-      }
-      const sellTitle = (await sellable.locator("h3").textContent())?.trim();
-      await sellable.getByRole("button", { name: /^sell$/i }).click();
-      const listDialog = page.getByRole("dialog", { name: /^set price$/i });
-      await expect(listDialog).toBeVisible();
-      await expect(
-        listDialog.getByText(/once listed, a card can.t be taken off sale/i),
-      ).toBeVisible();
-      await listDialog
-        .getByPlaceholder("Enter price (credits)")
-        .fill(PRICE_A.value);
-      await listDialog.getByRole("button", { name: /^List for sale$/ }).click();
-      await expect(listDialog).toBeHidden({ timeout: 90_000 });
-      card = cards
-        .filter({ hasText: sellTitle ?? "" })
-        .filter({ hasText: PRICE_A.chip })
-        .first();
-      await expect(card).toBeVisible({ timeout: 30_000 });
+      test.skip(
+        true,
+        "No owned card is listed at 12,345 or 54,321 credits; list one to enable this spec.",
+      );
     }
 
     const title = (await card.locator("h3").textContent())?.trim();

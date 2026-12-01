@@ -168,7 +168,7 @@ describe("SetPriceModal", () => {
     );
   });
 
-  it("treats $price === 0n as listed at 0 and warns that it can't be bought", async () => {
+  it("treats $price === 0n as listed at 0 and warns the owner", async () => {
     mockUseSession.mockReturnValue(sessionValue);
     mockSetPrice.mockResolvedValueOnce(undefined);
 
@@ -180,7 +180,7 @@ describe("SetPriceModal", () => {
     expect(screen.queryByText(/currently listed at/i)).toBeNull();
     expect(
       screen.getByText(
-        /Listed at 0 — Platform won’t complete a purchase at 0; set a price to sell it\./,
+        /Listed at 0 — DashMint Lab can’t buy a card at 0; set a price to sell it\./,
       ),
     ).toBeTruthy();
     expect(

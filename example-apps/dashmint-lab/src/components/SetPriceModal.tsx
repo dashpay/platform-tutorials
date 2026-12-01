@@ -102,8 +102,8 @@ export function SetPriceModal({ card, onClose, onPriced }: SetPriceModalProps) {
             )}
             {zeroPrice && (
               <div className="mb-3 text-[12px] text-danger">
-                Listed at 0 — Platform won&rsquo;t complete a purchase at 0; set
-                a price to sell it.
+                Listed at 0 — DashMint Lab can&rsquo;t buy a card at 0; set a
+                price to sell it.
               </div>
             )}
 

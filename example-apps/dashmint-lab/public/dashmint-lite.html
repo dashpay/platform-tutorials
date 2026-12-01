@@ -199,7 +199,7 @@
     const summaryLine = (text) => makeDiv('summary-line', text);
 
     // A card is listed whenever $price is set, 0 included. Platform has no
-    // way to take a card off sale, and a purchase at 0 doesn't go through.
+    // way to take a card off sale; this page doesn't offer a purchase at 0.
     function hasPrice(p) {
       return p != null;
     }
@@ -267,7 +267,7 @@
       wrap.appendChild(stats);
 
       if (isZeroPrice(c.price)) {
-        wrap.appendChild(makeDiv('price zero', 'Listed at 0 · can\'t be bought'));
+        wrap.appendChild(makeDiv('price zero', 'Listed at 0 · not buyable here'));
       } else if (hasPrice(c.price)) {
         wrap.appendChild(makeDiv('price', `For sale · ${formatPrice(c.price)}`));
       }
@@ -299,7 +299,7 @@
             : 'No cards found in this contract.';
           resultEl.replaceChildren(statusLine(msg, 'miss'));
         } else {
-          const label = filter === 'market' ? 'card(s) for sale' : 'card(s) total';
+          const label = filter === 'market' ? 'listed card(s)' : 'card(s) total';
           const grid = makeDiv('grid');
           for (const c of filtered) grid.appendChild(cardEl(c));
           resultEl.replaceChildren(

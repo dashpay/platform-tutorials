@@ -40,7 +40,8 @@ function hasSalePrice(card: Card): boolean {
 
 /**
  * A price of 0 is still a listing: Platform has no way to take a card off
- * sale, but it also won't complete a purchase at 0.
+ * sale. A purchase at 0 failed when tried on testnet, so the app doesn't
+ * offer one.
  */
 export function isListedAtZero(card: Card): boolean {
   return card.$price === 0 || card.$price === 0n;
@@ -125,6 +126,6 @@ export async function listMarketplaceCards({
     limit,
   });
   const cards = normalizeCards(results).filter(hasSalePrice);
-  log?.(`Found ${cards.length} card(s) for sale.`);
+  log?.(`Found ${cards.length} listed card(s).`);
   return cards;
 }
