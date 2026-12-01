@@ -4,7 +4,7 @@
  * Three variants backing the Collection tab's sub-tabs:
  *   listMyCards — cards owned by the signed-in identity (uses where $ownerId)
  *   listAllCards — every card across the network (capped limit)
- *   listMarketplaceCards — every card that has a non-null $price
+ *   listMarketplaceCards — every card that has a $price (0 included)
  *
  * normalizeCards() hides the three possible shapes the SDK may return
  * (Array, Map, or plain object) so UI code always sees a plain array of
@@ -35,7 +35,15 @@ export interface Card {
 }
 
 function hasSalePrice(card: Card): boolean {
-  return card.$price != null && card.$price !== 0 && card.$price !== 0n;
+  return card.$price != null;
+}
+
+/**
+ * A price of 0 is still a listing: Platform has no way to take a card off
+ * sale, but it also won't complete a purchase at 0.
+ */
+export function isListedAtZero(card: Card): boolean {
+  return card.$price === 0 || card.$price === 0n;
 }
 
 function toCard(id: string | null, raw: DashCardQueryDocument): Card {

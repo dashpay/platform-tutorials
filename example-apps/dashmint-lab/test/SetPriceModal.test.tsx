@@ -168,58 +168,74 @@ describe("SetPriceModal", () => {
     );
   });
 
-  it("treats $price === 0n as unlisted (zero is not a valid price)", () => {
+  it("treats $price === 0n as listed at 0 and warns that it can't be bought", async () => {
     mockUseSession.mockReturnValue(sessionValue);
+    mockSetPrice.mockResolvedValueOnce(undefined);
 
     render(
       <SetPriceModal card={{ ...listedCard, $price: 0n }} onClose={vi.fn()} />,
     );
 
-    // Modal renders the unlisted variant: "Set price" title, no "Currently
-    // listed at …" anchor, no "Remove from sale" button, and the submit
-    // button reads "List for sale" (not "Update price").
     expect(screen.getByRole("heading", { name: "Set price" })).toBeTruthy();
     expect(screen.queryByText(/currently listed at/i)).toBeNull();
     expect(
+      screen.getByText(
+        /Listed at 0 — Platform won’t complete a purchase at 0; set a price to sell it\./,
+      ),
+    ).toBeTruthy();
+    expect(
       screen.queryByRole("button", { name: "Remove from sale" }),
     ).toBeNull();
-    expect(screen.getByRole("button", { name: "List for sale" })).toBeTruthy();
+
+    fireEvent.change(screen.getByLabelText("Price"), {
+      target: { value: "7" },
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Set price" }));
+    });
+    expect(mockSetPrice).toHaveBeenCalledWith(
+      expect.objectContaining({ price: 7n }),
+    );
   });
 
-  it("removes a card from sale and closes after success", async () => {
-    const onClose = vi.fn();
-    const onPriced = vi.fn();
-    vi.useFakeTimers();
+  it("has no Remove from sale action for a listed card and explains why", () => {
     mockUseSession.mockReturnValue(sessionValue);
-    mockSetPrice.mockResolvedValueOnce(undefined);
 
-    render(
-      <SetPriceModal card={listedCard} onClose={onClose} onPriced={onPriced} />,
-    );
+    render(<SetPriceModal card={listedCard} onClose={vi.fn()} />);
 
-    await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "Remove from sale" }));
+    expect(screen.getByRole("heading", { name: "Change price" })).toBeTruthy();
+    expect(screen.getByText(/currently listed at 25 credits/i)).toBeTruthy();
+    expect(
+      screen.queryByRole("button", { name: "Remove from sale" }),
+    ).toBeNull();
+    expect(
+      screen.getByText(
+        "Platform can’t take a card off sale. Change the price, or transfer the card.",
+      ),
+    ).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Update price" })).toBeTruthy();
+  });
+
+  it("warns before listing that a card can't be taken off sale", () => {
+    mockUseSession.mockReturnValue(sessionValue);
+
+    render(<SetPriceModal card={unlistedCard} onClose={vi.fn()} />);
+
+    expect(
+      screen.getByText(/Once listed, a card can’t be taken off sale\./),
+    ).toBeTruthy();
+  });
+
+  it("does not submit a price of 0", () => {
+    mockUseSession.mockReturnValue(sessionValue);
+
+    render(<SetPriceModal card={unlistedCard} onClose={vi.fn()} />);
+
+    fireEvent.change(screen.getByLabelText("Price"), {
+      target: { value: "0" },
     });
+    fireEvent.click(screen.getByRole("button", { name: "List for sale" }));
 
-    expect(mockSetPrice).toHaveBeenCalledWith({
-      sdk: sessionValue.sdk,
-      keyManager: sessionValue.keyManager,
-      contractId: "contract-1",
-      cardId: "card-1",
-      price: 0,
-      log: sessionValue.log,
-    });
-
-    await settle();
-    expect(screen.getByRole("status").textContent).toContain(
-      "Card removed from sale.",
-    );
-
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(700);
-    });
-
-    expect(onPriced).toHaveBeenCalledTimes(1);
-    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(mockSetPrice).not.toHaveBeenCalled();
   });
 });

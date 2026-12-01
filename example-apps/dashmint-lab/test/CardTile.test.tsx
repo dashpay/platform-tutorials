@@ -158,6 +158,47 @@ describe("CardTile", () => {
     expect(onLoginPrompt).toHaveBeenCalledTimes(1);
   });
 
+  it("shows the owner of a card listed at 0 a Set price action with a warning", () => {
+    const onSetPrice = vi.fn();
+    const zeroCard = { ...card, $price: 0n };
+
+    render(
+      <CardTile
+        card={zeroCard}
+        currentIdentityId="owner-1234567890abcdef"
+        sdk={sdk}
+        onSetPrice={onSetPrice}
+      />,
+    );
+
+    const chip = screen.getByText("0 cr");
+    expect(chip.getAttribute("title")).toMatch(
+      /Listed at 0 — Platform won't complete a purchase at 0/,
+    );
+    expect(screen.queryByRole("button", { name: "Sell" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Edit price" })).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Set price" }));
+    expect(onSetPrice).toHaveBeenCalledWith(zeroCard);
+  });
+
+  it.each([
+    ["an authenticated buyer", "buyer-1"],
+    ["a browse-only visitor", null],
+  ])("shows a card listed at 0 as not buyable to %s", (_who, identityId) => {
+    render(
+      <CardTile
+        card={{ ...card, $price: 0n }}
+        currentIdentityId={identityId}
+        sdk={sdk}
+      />,
+    );
+
+    expect(screen.getByText("0 cr")).toBeTruthy();
+    expect(screen.getByText("Not buyable")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Buy" })).toBeNull();
+  });
+
   it("renders the DPNS owner name when available and falls back to a truncated id otherwise", () => {
     mockUseDpnsName.mockReturnValueOnce("alice").mockReturnValueOnce(null);
 

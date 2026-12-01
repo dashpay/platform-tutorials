@@ -113,27 +113,17 @@ describe("card operation wrappers", () => {
     expect(baseParams.log).toHaveBeenCalledWith("Price set!", "success");
   });
 
-  it("setPrice treats a zero price as removing the sale price", async () => {
-    await setPrice({ ...baseParams, price: 0n });
+  it.each([0n, 0, -1n])(
+    "setPrice rejects a price below 1 (%s) before starting a mutation",
+    async (price) => {
+      await expect(setPrice({ ...baseParams, price })).rejects.toThrow(
+        "Price must be at least 1 credit. Platform can't take a card off sale; change the price or transfer the card.",
+      );
 
-    expect(mockWithAuthedCard).toHaveBeenCalledWith(
-      expect.objectContaining({ errorLabel: "Remove price error" }),
-      expect.any(Function),
-    );
-    expect(baseParams.sdk.documents.setPrice).toHaveBeenCalledWith({
-      document: doc,
-      price: 0n,
-      identityKey,
-      signer,
-    });
-    expect(baseParams.log).toHaveBeenCalledWith(
-      "Removing price from card card-1…",
-    );
-    expect(baseParams.log).toHaveBeenCalledWith(
-      "Card removed from sale.",
-      "success",
-    );
-  });
+      expect(mockWithAuthedCard).not.toHaveBeenCalled();
+      expect(baseParams.sdk.documents.setPrice).not.toHaveBeenCalled();
+    },
+  );
 
   it("purchaseCard submits the current identity as buyerId and preserves bigint prices", async () => {
     await purchaseCard({ ...baseParams, price: 99n });

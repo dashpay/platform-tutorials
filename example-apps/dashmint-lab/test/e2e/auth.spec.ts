@@ -283,14 +283,53 @@ test.describe("Authenticated flows (auth-gated)", () => {
     await expect(dialog).toBeHidden();
   });
 
-  // ─── SetPrice round-trip (write-tier, reversible) ─────────────────────────
+  // ─── Card listed at 0 (read-only) ─────────────────────────────────────────
 
-  // This is the only auth-gated spec that mutates chain state. Listing,
-  // updating price, and unlisting are free document-state mutations on the
-  // seller's own card — no funds move. If this test crashes between "List"
-  // and "Unlist", a leftover listing is harmless: the next run picks the
-  // first *unlisted* card.
-  test("SetPrice round-trip: list → update → unlist", async ({ page }) => {
+  test("a card listed at 0 shows the owner a Set price action and a warning", async ({
+    page,
+  }) => {
+    await loginViaModal(page);
+
+    await page.getByRole("button", { name: "Yours" }).click();
+    await expect(page.getByText(/loading…/i)).toBeHidden({ timeout: 90_000 });
+
+    const card = page
+      .locator("article")
+      .filter({ has: page.getByRole("button", { name: /^set price$/i }) })
+      .first();
+    if ((await card.count()) === 0) {
+      test.skip(true, "Signed-in identity owns no card listed at 0.");
+    }
+
+    await expect(card.getByText(/^0 cr$/)).toBeVisible();
+    await card.getByRole("button", { name: /^set price$/i }).click();
+    const dialog = page.getByRole("dialog", { name: /^set price$/i });
+    await expect(dialog).toBeVisible();
+    await expect(
+      dialog.getByText(/listed at 0 — platform won.t complete a purchase/i),
+    ).toBeVisible();
+    await expect(
+      dialog.getByRole("button", { name: /remove from sale/i }),
+    ).toHaveCount(0);
+    await expect(
+      dialog.getByRole("button", { name: /^Set price$/ }),
+    ).toBeDisabled();
+    await dialog.getByRole("button", { name: /^Cancel$/ }).click();
+    await expect(dialog).toBeHidden();
+  });
+
+  // ─── SetPrice round-trip (write-tier) ─────────────────────────────────────
+
+  // This is the only auth-gated spec that mutates chain state. Platform can't
+  // take a card off sale, so the spec reuses a card that is already listed and
+  // moves it between two positive prices. Only when the identity has no
+  // listed card does it list one, once. No funds move.
+  const PRICE_A = { value: "12345", chip: /(?<![\d,])12,345\s*cr/ };
+  const PRICE_B = { value: "54321", chip: /(?<![\d,])54,321\s*cr/ };
+
+  test("SetPrice round-trip: update a listed card between two prices", async ({
+    page,
+  }) => {
     test.setTimeout(300_000);
     await loginViaModal(page);
 
@@ -298,58 +337,65 @@ test.describe("Authenticated flows (auth-gated)", () => {
     await expect(page.getByText(/loading…/i)).toBeHidden({ timeout: 90_000 });
 
     const cards = page.locator("article");
-    const count = await cards.count();
-    if (count === 0) {
+    if ((await cards.count()) === 0) {
       test.skip(true, "Signed-in identity owns no cards.");
     }
 
-    // Pick the first card with a "Sell" button (i.e. unlisted).
-    let chosenIndex = -1;
-    for (let i = 0; i < count; i += 1) {
-      const sellBtn = cards.nth(i).getByRole("button", { name: /^sell$/i });
-      if (await sellBtn.isVisible().catch(() => false)) {
-        chosenIndex = i;
-        break;
-      }
-    }
-    if (chosenIndex === -1) {
-      test.skip(true, "All owned cards are already listed.");
-    }
-
-    const card = cards.nth(chosenIndex);
-    const title = (await card.locator("h3").first().textContent())?.trim();
-    expect(title).toBeTruthy();
-    const cardByTitle = page
-      .locator("article", { hasText: title ?? "" })
-      .first();
-
-    // ── Step 1: List for sale ───────────────────────────────────────────────
-    await card.getByRole("button", { name: /^sell$/i }).click();
-    let dialog = page.getByRole("dialog", { name: /^set price$/i });
-    await expect(dialog).toBeVisible();
-    await dialog.getByPlaceholder("Enter price (credits)").fill("12345");
-    await dialog.getByRole("button", { name: /^List for sale$/ }).click();
-    // Dialog auto-closes ~700ms after success. Treat its disappearance as
-    // the success signal — if setPrice had thrown, the modal stays open
-    // with an error notice. Allow generous time for the chain round-trip.
-    await expect(dialog).toBeHidden({ timeout: 90_000 });
-
-    // ── Verify listed ───────────────────────────────────────────────────────
-    await expect(cardByTitle.getByText(/12,345\s*cr/)).toBeVisible({
-      timeout: 30_000,
+    const editable = cards.filter({
+      has: page.getByRole("button", { name: /^edit price$/i }),
     });
-    await expect(
-      cardByTitle.getByRole("button", { name: /^edit price$/i }),
-    ).toBeVisible();
+    // Prefer a card this spec already uses, so other listings stay as they are.
+    let card = editable.filter({ hasText: PRICE_A.chip }).first();
+    if ((await card.count()) === 0) {
+      card = editable.filter({ hasText: PRICE_B.chip }).first();
+    }
+    if ((await card.count()) === 0) card = editable.first();
 
-    // ── Step 2: Update price ────────────────────────────────────────────────
-    await cardByTitle.getByRole("button", { name: /^edit price$/i }).click();
-    dialog = page.getByRole("dialog", { name: /^change price$/i });
+    if ((await card.count()) === 0) {
+      // No listed card yet: list the first unlisted one.
+      const sellable = cards
+        .filter({ has: page.getByRole("button", { name: /^sell$/i }) })
+        .first();
+      if ((await sellable.count()) === 0) {
+        test.skip(true, "No owned card can be listed.");
+      }
+      const sellTitle = (await sellable.locator("h3").textContent())?.trim();
+      await sellable.getByRole("button", { name: /^sell$/i }).click();
+      const listDialog = page.getByRole("dialog", { name: /^set price$/i });
+      await expect(listDialog).toBeVisible();
+      await expect(
+        listDialog.getByText(/once listed, a card can.t be taken off sale/i),
+      ).toBeVisible();
+      await listDialog
+        .getByPlaceholder("Enter price (credits)")
+        .fill(PRICE_A.value);
+      await listDialog.getByRole("button", { name: /^List for sale$/ }).click();
+      await expect(listDialog).toBeHidden({ timeout: 90_000 });
+      card = cards
+        .filter({ hasText: sellTitle ?? "" })
+        .filter({ hasText: PRICE_A.chip })
+        .first();
+      await expect(card).toBeVisible({ timeout: 30_000 });
+    }
+
+    const title = (await card.locator("h3").textContent())?.trim();
+    expect(title).toBeTruthy();
+    const target = (await card.getByText(PRICE_A.chip).count())
+      ? PRICE_B
+      : PRICE_A;
+
+    // ── Update price ────────────────────────────────────────────────────────
+    await card.getByRole("button", { name: /^edit price$/i }).click();
+    let dialog = page.getByRole("dialog", { name: /^change price$/i });
     await expect(dialog).toBeVisible();
+    await expect(dialog.getByText(/currently listed at/i)).toBeVisible();
     await expect(
-      dialog.getByText(/currently listed at 12,345 credits/i),
+      dialog.getByText(/platform can.t take a card off sale/i),
     ).toBeVisible();
-    await dialog.getByPlaceholder("Enter price (credits)").fill("54321");
+    await expect(
+      dialog.getByRole("button", { name: /remove from sale/i }),
+    ).toHaveCount(0);
+    await dialog.getByPlaceholder("Enter price (credits)").fill(target.value);
     await dialog.getByRole("button", { name: /^Update price$/ }).click();
     // Dialog auto-closes ~700ms after success. Treat its disappearance as
     // the success signal — if setPrice had thrown, the modal stays open
@@ -357,32 +403,27 @@ test.describe("Authenticated flows (auth-gated)", () => {
     await expect(dialog).toBeHidden({ timeout: 90_000 });
 
     // ── Verify updated ──────────────────────────────────────────────────────
-    await expect(cardByTitle.getByText(/54,321\s*cr/)).toBeVisible({
-      timeout: 30_000,
-    });
+    const updated = cards
+      .filter({ hasText: title ?? "" })
+      .filter({ hasText: target.chip })
+      .first();
+    await expect(updated).toBeVisible({ timeout: 30_000 });
 
-    // ── Step 3: Remove from sale ────────────────────────────────────────────
-    await cardByTitle.getByRole("button", { name: /^edit price$/i }).click();
+    // Re-open the modal to confirm both surfaces (chip + modal) agree on the
+    // new price.
+    await updated.getByRole("button", { name: /^edit price$/i }).click();
     dialog = page.getByRole("dialog", { name: /^change price$/i });
     await expect(dialog).toBeVisible();
-    await dialog.getByRole("button", { name: /^Remove from sale$/ }).click();
-    await expect(dialog).toBeHidden({ timeout: 90_000 });
-
-    // ── Verify unlisted ─────────────────────────────────────────────────────
     await expect(
-      cardByTitle.getByRole("button", { name: /^sell$/i }),
-    ).toBeVisible({ timeout: 30_000 });
-    await expect(cardByTitle.getByText(/\bcr\b/)).toBeHidden();
-
-    // Re-open the modal to confirm both surfaces (chip + modal) agree the
-    // card is unlisted: the "Set price" variant should render with no
-    // "Currently listed at …" anchor line.
-    await cardByTitle.getByRole("button", { name: /^sell$/i }).click();
-    const reopened = page.getByRole("dialog", { name: /^set price$/i });
-    await expect(reopened).toBeVisible();
-    await expect(reopened.getByText(/currently listed at/i)).toBeHidden();
-    await reopened.getByRole("button", { name: /^Cancel$/ }).click();
-    await expect(reopened).toBeHidden();
+      dialog.getByText(
+        new RegExp(
+          `currently listed at ${Number(target.value).toLocaleString("en-US")} credits`,
+          "i",
+        ),
+      ),
+    ).toBeVisible();
+    await dialog.getByRole("button", { name: /^Cancel$/ }).click();
+    await expect(dialog).toBeHidden();
   });
 
   // ─── Existing recipient-validation spec ───────────────────────────────────

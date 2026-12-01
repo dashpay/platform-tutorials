@@ -4,6 +4,7 @@ import {
   listAllCards,
   listMarketplaceCards,
   listMyCards,
+  isListedAtZero,
   normalizeCards,
 } from "../src/dash/queries";
 import type { DashSdk } from "../src/dash/types";
@@ -25,7 +26,7 @@ const rawCards = {
   },
   "doc-3": {
     $ownerId: "owner-3",
-    name: "Unlisted Golem",
+    name: "Zero Golem",
     attack: 4,
     defense: 9,
     $price: 0n,
@@ -75,7 +76,7 @@ describe("card queries", () => {
         id: "doc-3",
         ownerId: "owner-3",
         data: {
-          name: "Unlisted Golem",
+          name: "Zero Golem",
           description: undefined,
           attack: 4,
           defense: 9,
@@ -127,7 +128,7 @@ describe("card queries", () => {
     expect(log).toHaveBeenCalledWith("Found 0 card(s) total.");
   });
 
-  it("listMarketplaceCards returns only cards with a non-zero sale price", async () => {
+  it("listMarketplaceCards returns every card with a sale price, 0 included", async () => {
     const sdk = makeSdk(rawCards);
 
     const cards = await listMarketplaceCards({
@@ -141,8 +142,16 @@ describe("card queries", () => {
       documentTypeName: "card",
       limit: 100,
     });
-    expect(cards.map((card) => card.id)).toEqual(["doc-1"]);
+    expect(cards.map((card) => card.id)).toEqual(["doc-1", "doc-3"]);
     expect(log).toHaveBeenCalledWith("Loading marketplace…");
-    expect(log).toHaveBeenCalledWith("Found 1 card(s) for sale.");
+    expect(log).toHaveBeenCalledWith("Found 2 card(s) for sale.");
+  });
+
+  it("isListedAtZero is true only for a $price of 0", () => {
+    const base = normalizeCards(rawCards)[0];
+    expect(isListedAtZero({ ...base, $price: 0n })).toBe(true);
+    expect(isListedAtZero({ ...base, $price: 0 })).toBe(true);
+    expect(isListedAtZero({ ...base, $price: 1n })).toBe(false);
+    expect(isListedAtZero({ ...base, $price: undefined })).toBe(false);
   });
 });
