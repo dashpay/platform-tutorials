@@ -1,23 +1,19 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, type FormEvent } from "react";
 import { transferCard } from "../dash/transferCard";
-import { errorMessage } from "../dash/logger";
 import type { Card } from "../dash/queries";
 import { useSession } from "../session/useSession";
 import { truncateId } from "../lib/format";
-import { useDpnsName } from "../hooks/useDpnsName";
-import { useResolvedRecipient } from "../hooks/useResolvedRecipient";
+import type { ResolvedRecipient } from "../hooks/useResolvedRecipient";
+import { useTransferRecipient } from "../hooks/useTransferRecipient";
 import {
-  classifyRecipientInput,
+  isRawIdentityId,
   type RecipientMode,
 } from "../dash/classifyRecipientInput";
 import { normalizeDpnsName } from "../dash/resolveRecipient";
 import { Modal } from "./Modal";
 import { CardSummary } from "./CardSummary";
 import { IdentityLink } from "./IdentityLink";
-import {
-  OperationResultNotice,
-  type OperationResult,
-} from "./OperationResultNotice";
+import { OperationResultNotice } from "./OperationResultNotice";
 
 export interface TransferModalProps {
   card: Card | null;
@@ -33,87 +29,61 @@ export function TransferModal({
   onTransferred,
 }: TransferModalProps) {
   const session = useSession();
-  const [recipient, setRecipient] = useState("");
-  const [submitting, setSubmitting] = useState(false);
-  const [result, setResult] = useState<OperationResult | null>(null);
+  const {
+    recipient,
+    setRecipient,
+    mode,
+    resolved,
+    reverseName,
+    trimmed: trimmedRecipient,
+    canSubmit,
+    confirming,
+    submitting,
+    result,
+    setResult,
+    send,
+  } = useTransferRecipient(session, session.contractId, card?.id ?? null);
 
-  const [prevCard, setPrevCard] = useState(card);
-  if (card !== prevCard) {
-    setPrevCard(card);
-    if (card) {
-      setRecipient("");
-      setResult(null);
-    }
+  useEffect(() => {
+    if (result?.kind !== "success") return;
+    const timer = window.setTimeout(() => {
+      onTransferred?.();
+      onClose();
+    }, SUCCESS_CLOSE_DELAY_MS);
+    return () => window.clearTimeout(timer);
+  }, [result, onTransferred, onClose]);
+
+  function close() {
+    setRecipient("");
+    onClose();
   }
 
-  const trimmedRecipient = recipient.trim();
-  const mode: RecipientMode = trimmedRecipient
-    ? classifyRecipientInput(trimmedRecipient)
-    : "invalid";
-
-  // Forward lookup (name → id): active for name/ambiguous inputs.
-  const resolved = useResolvedRecipient(
-    session.sdk,
-    mode === "name" || mode === "ambiguous" ? trimmedRecipient : null,
-  );
-
-  // Reverse lookup (id → name): active for ambiguous inputs whose name lookup
-  // didn't resolve (input was probably a raw ID) so we still show the helpful
-  // "✓ alice.dash" confirmation as before.
-  const idForReverse =
-    mode === "ambiguous" && resolved.status === "not-found"
-      ? trimmedRecipient
-      : null;
-  const reverseName = useDpnsName(session.sdk, idForReverse);
-
-  const resolvedId =
-    resolved.status === "resolved" ? resolved.identityId : null;
-  // When the input is definitely a name, only allow submit if we have a
-  // resolved identity ID. A successful-but-empty lookup (not-found) must
-  // not fall through to "send the typed name as a raw ID".
-  const nameBlocksSubmit = mode === "name" && resolved.status !== "resolved";
-  const ambiguousResolving =
-    mode === "ambiguous" && resolved.status === "resolving";
-  const canSubmit =
-    !!trimmedRecipient &&
-    mode !== "invalid" &&
-    !nameBlocksSubmit &&
-    !ambiguousResolving;
-
-  async function handleSubmit(e: FormEvent) {
+  function handleSubmit(e: FormEvent) {
     e.preventDefault();
-    if (!card || !session.sdk || !session.keyManager || !session.contractId)
-      return;
-    if (!canSubmit) return;
-    // Prefer a resolved identity ID when the name lookup succeeded; otherwise
-    // pass the trimmed input (ambiguous fallback, the SDK will reject an
-    // invalid ID with a clear error).
-    const recipientId = resolvedId ?? trimmedRecipient;
-    setSubmitting(true);
-    setResult(null);
-    try {
-      await transferCard({
-        sdk: session.sdk,
-        keyManager: session.keyManager,
-        contractId: session.contractId,
-        cardId: card.id,
-        recipientId,
-        log: session.log,
-      });
-      setResult({ kind: "success", message: "Card transferred successfully." });
-      window.setTimeout(() => {
-        onTransferred?.();
-        onClose();
-      }, SUCCESS_CLOSE_DELAY_MS);
-    } catch (err) {
-      setResult({ kind: "error", message: errorMessage(err) });
-    } finally {
-      setSubmitting(false);
-    }
+    const { sdk, keyManager, contractId, log } = session;
+    if (!card || !sdk || !keyManager || !contractId || !canSubmit) return;
+
+    void send(
+      (recipientId, verifyRecipient) =>
+        transferCard({
+          sdk,
+          keyManager,
+          contractId,
+          cardId: card.id,
+          recipientId,
+          verifyRecipient,
+          log,
+        }),
+      () =>
+        setResult({
+          kind: "success",
+          message: "Card transferred successfully.",
+        }),
+    );
   }
 
   return (
-    <Modal open={!!card} title="Transfer card" onClose={onClose}>
+    <Modal open={!!card} title="Transfer card" onClose={close}>
       {card && (
         <form onSubmit={handleSubmit} className="flex flex-col gap-4">
           <CardSummary card={card}>
@@ -125,10 +95,8 @@ export function TransferModal({
                 type="text"
                 required
                 value={recipient}
-                onChange={(e) => {
-                  setRecipient(e.target.value);
-                  if (result) setResult(null);
-                }}
+                disabled={submitting || result?.kind === "success"}
+                onChange={(e) => setRecipient(e.target.value)}
                 placeholder="alice.dash or identity ID"
                 className="rounded-md border border-line bg-bg px-3 py-2 font-mono text-[13px] text-ink outline-none transition focus:border-accent-dim"
               />
@@ -163,11 +131,15 @@ export function TransferModal({
                 }
                 className="flex-1 rounded-md bg-accent px-4 py-2 text-[13px] font-semibold text-bg transition hover:bg-accent-dim disabled:cursor-not-allowed disabled:bg-surface-2 disabled:text-ink-4"
               >
-                {submitting ? "Transferring…" : "Transfer"}
+                {submitting
+                  ? "Transferring…"
+                  : confirming
+                    ? "Send to new identity"
+                    : "Transfer"}
               </button>
               <button
                 type="button"
-                onClick={onClose}
+                onClick={close}
                 disabled={submitting || result?.kind === "success"}
                 className="flex-1 rounded-md border border-line bg-transparent px-4 py-2 text-[13px] font-medium text-ink-3 transition hover:border-line-2 hover:text-ink-2"
               >
@@ -183,7 +155,7 @@ export function TransferModal({
 
 interface HintProps {
   mode: RecipientMode;
-  resolved: ReturnType<typeof useResolvedRecipient>;
+  resolved: ResolvedRecipient;
   reverseName: string | null;
   trimmed: string;
 }
@@ -211,7 +183,10 @@ function RecipientHint({ mode, resolved, reverseName, trimmed }: HintProps) {
     );
   }
 
-  if (mode === "name") {
+  if (
+    resolved.status === "gone" ||
+    (resolved.status === "not-found" && !isRawIdentityId(trimmed))
+  ) {
     return (
       <span className="text-[10px] text-rose-400">
         No identity found for &ldquo;{normalizeDpnsName(trimmed)}&rdquo;.
@@ -219,8 +194,6 @@ function RecipientHint({ mode, resolved, reverseName, trimmed }: HintProps) {
     );
   }
 
-  // mode === "ambiguous" and resolved.status === "not-found" →
-  // treat input as an identity ID; show the reverse-lookup hint if we got one.
   if (reverseName) {
     return <span className="text-[10px] text-ink-4">✓ {reverseName}.dash</span>;
   }
@@ -253,11 +226,7 @@ function TransferTarget({ mode, resolved, reverseName, trimmed }: HintProps) {
     );
   }
 
-  // Fall-through: no resolved ID, no reverse-lookup name. This happens for
-  // ambiguous inputs (a pasted ID that DPNS doesn't recognize) — safe to
-  // link as an identity — and for name-mode inputs while resolving or
-  // not-found, where the typed string is not a valid identity ID.
-  if (mode === "ambiguous") {
+  if (resolved.status === "not-found" && isRawIdentityId(trimmed)) {
     return (
       <span className="text-accent">
         <IdentityLink identityId={trimmed} />

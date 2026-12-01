@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import {
   normalizeDpnsName,
+  recheckRecipient,
   resolveDpnsName,
 } from "../src/dash/resolveRecipient";
 import type { DashSdk } from "../src/dash/types";
@@ -65,5 +66,28 @@ describe("resolveDpnsName", () => {
       throw new Error("network down");
     });
     await expect(resolveDpnsName(sdk, "alice")).rejects.toThrow("network down");
+  });
+});
+
+describe("recheckRecipient", () => {
+  it.each([
+    ["identity-old", { status: "same" }],
+    ["identity-new", { status: "changed", newId: "identity-new" }],
+    [null, { status: "gone" }],
+  ])("checks a fresh DPNS result of %s", async (id, expected) => {
+    const sdk = sdkWith(async () => id);
+    await expect(
+      recheckRecipient(sdk, " Alice.DASH ", "identity-old"),
+    ).resolves.toEqual(expected);
+    expect(sdk.dpns.resolveName).toHaveBeenCalledWith("alice.dash");
+  });
+
+  it("propagates lookup errors", async () => {
+    const sdk = sdkWith(async () => {
+      throw new Error("network down");
+    });
+    await expect(
+      recheckRecipient(sdk, "alice", "identity-old"),
+    ).rejects.toThrow("network down");
   });
 });

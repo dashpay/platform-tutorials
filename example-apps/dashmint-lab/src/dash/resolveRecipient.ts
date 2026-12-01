@@ -25,3 +25,20 @@ export function normalizeDpnsName(input: string): string {
   const lower = input.trim().toLowerCase();
   return lower.endsWith(".dash") ? lower : `${lower}.dash`;
 }
+
+export type RecipientRecheck =
+  | { status: "same" }
+  | { status: "changed"; newId: string }
+  | { status: "gone" };
+
+/** Re-resolves the typed name directly before signing a transfer. */
+export async function recheckRecipient(
+  sdk: DashSdk,
+  input: string,
+  shownId: string,
+): Promise<RecipientRecheck> {
+  const id = await resolveDpnsName(sdk, input);
+  if (id === null) return { status: "gone" };
+  if (id === shownId) return { status: "same" };
+  return { status: "changed", newId: id };
+}

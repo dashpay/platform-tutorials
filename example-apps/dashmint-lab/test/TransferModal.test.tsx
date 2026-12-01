@@ -53,7 +53,13 @@ const card: Card = {
 };
 
 const sessionValue = {
-  sdk: {} as DashSdk,
+  sdk: {
+    dpns: {
+      resolveName: vi.fn(async (name: string) =>
+        name === `${SAMPLE_ID.toLowerCase()}.dash` ? undefined : SAMPLE_ID,
+      ),
+    },
+  } as unknown as DashSdk,
   keyManager: {} as DashKeyManager,
   contractId: "contract-1",
   log: vi.fn(),
@@ -125,7 +131,9 @@ describe("TransferModal", () => {
     mockUseSession.mockReturnValue(sessionValue);
     mockUseDpnsName.mockReturnValue("alice");
     mockUseResolvedRecipient.mockReturnValue({ status: "not-found" });
-    mockTransferCard.mockResolvedValueOnce(undefined);
+    mockTransferCard.mockImplementationOnce(async ({ verifyRecipient }) => {
+      await verifyRecipient();
+    });
 
     render(
       <TransferModal
@@ -146,6 +154,7 @@ describe("TransferModal", () => {
       contractId: "contract-1",
       cardId: "card-1",
       recipientId: SAMPLE_ID,
+      verifyRecipient: expect.any(Function),
       log: sessionValue.log,
     });
 
@@ -200,11 +209,13 @@ describe("TransferModal", () => {
     expect(screen.getByText(/Transferring/).textContent).toContain("…");
   });
 
-  it("resolves a DPNS name, submits the resolved ID, and shows the summary", () => {
+  it("resolves a DPNS name, submits the resolved ID, and shows the summary", async () => {
     mockUseSession.mockReturnValue(sessionValue);
     mockUseDpnsName.mockReturnValue(null);
     mockUseResolvedRecipient.mockReturnValue(resolved(SAMPLE_ID));
-    mockTransferCard.mockResolvedValueOnce(undefined);
+    mockTransferCard.mockImplementationOnce(async ({ verifyRecipient }) => {
+      await verifyRecipient();
+    });
 
     render(<TransferModal card={card} onClose={vi.fn()} />);
 
@@ -227,8 +238,12 @@ describe("TransferModal", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Transfer" }));
 
+    await settle();
     expect(mockTransferCard).toHaveBeenCalledWith(
       expect.objectContaining({ recipientId: SAMPLE_ID }),
+    );
+    expect(screen.getByRole("status").textContent).toContain(
+      "Card transferred successfully.",
     );
   });
 

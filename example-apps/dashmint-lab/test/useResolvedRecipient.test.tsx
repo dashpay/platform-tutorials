@@ -1,10 +1,13 @@
 // @vitest-environment jsdom
 
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { DashSdk } from "../src/dash/types";
-import { useResolvedRecipient } from "../src/hooks/useResolvedRecipient";
+import {
+  primeResolvedRecipient,
+  useResolvedRecipient,
+} from "../src/hooks/useResolvedRecipient";
 
 const { mockResolveDpnsName } = vi.hoisted(() => ({
   mockResolveDpnsName: vi.fn(),
@@ -186,6 +189,40 @@ describe("useResolvedRecipient", () => {
       ]);
     });
     expect(mockResolveDpnsName).toHaveBeenCalledTimes(1);
+  });
+
+  it("publishes fresh results to mounted hooks and ignores an older pending lookup", async () => {
+    let resolveLookup!: (id: string) => void;
+    mockResolveDpnsName.mockReturnValueOnce(
+      new Promise<string>((resolve) => {
+        resolveLookup = resolve;
+      }),
+    );
+    render(
+      <>
+        <Probe input="look-up-in-progress" />
+        <Probe input="LOOK-UP-IN-PROGRESS.DASH" />
+      </>,
+    );
+    const states = () =>
+      screen
+        .getAllByTestId("state")
+        .map((el) => JSON.parse(el.textContent ?? "{}"));
+
+    act(() => primeResolvedRecipient("Look-up-in-progress", "identity-new"));
+    expect(states()).toEqual([
+      { status: "resolved", identityId: "identity-new" },
+      { status: "resolved", identityId: "identity-new" },
+    ]);
+
+    await act(async () => resolveLookup("identity-old"));
+    expect(states()).toEqual([
+      { status: "resolved", identityId: "identity-new" },
+      { status: "resolved", identityId: "identity-new" },
+    ]);
+
+    act(() => primeResolvedRecipient("look-up-in-progress.dash", null));
+    expect(states()).toEqual([{ status: "gone" }, { status: "gone" }]);
   });
 
   it("propagates a rejected shared lookup to sibling hooks", async () => {

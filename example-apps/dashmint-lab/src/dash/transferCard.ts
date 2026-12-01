@@ -17,6 +17,7 @@ export interface TransferCardParams {
   contractId: string;
   cardId: string;
   recipientId: string;
+  verifyRecipient?: () => Promise<string>;
   log?: Logger;
 }
 
@@ -26,17 +27,21 @@ export async function transferCard({
   contractId,
   cardId,
   recipientId,
+  verifyRecipient,
   log,
 }: TransferCardParams): Promise<void> {
   if (!recipientId) throw new Error("Recipient identity ID is required.");
-  log?.(`Transferring card ${cardId} to ${recipientId}…`);
 
   await withAuthedCard(
     { sdk, keyManager, contractId, cardId, errorLabel: "Transfer error", log },
     async ({ doc, identityKey, signer }) => {
+      const verifiedId = verifyRecipient
+        ? await verifyRecipient()
+        : recipientId;
+      log?.(`Transferring card ${cardId} to ${verifiedId}…`);
       await sdk.documents.transfer({
         document: doc,
-        recipientId,
+        recipientId: verifiedId,
         identityKey,
         signer,
       });

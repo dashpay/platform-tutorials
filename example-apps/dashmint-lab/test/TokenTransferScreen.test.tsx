@@ -43,7 +43,13 @@ vi.mock("../src/hooks/useResolvedRecipient", () => ({
 
 const sessionValue = {
   status: "authenticated",
-  sdk: {} as DashSdk,
+  sdk: {
+    dpns: {
+      resolveName: vi.fn(async (name: string) =>
+        name === `${SAMPLE_ID.toLowerCase()}.dash` ? undefined : SAMPLE_ID,
+      ),
+    },
+  } as unknown as DashSdk,
   keyManager: {} as DashKeyManager,
   identityId: "sender-1",
   log: vi.fn(),
@@ -188,7 +194,11 @@ describe("TokenTransferScreen", () => {
     mockUseSession.mockReturnValue(sessionValue);
     mockUseDpnsName.mockReturnValue(null);
     mockUseResolvedRecipient.mockReturnValue(resolved(SAMPLE_ID));
-    mockTransferDashMintTokens.mockResolvedValueOnce(undefined);
+    mockTransferDashMintTokens.mockImplementationOnce(
+      async ({ verifyRecipient }) => {
+        await verifyRecipient();
+      },
+    );
 
     render(
       <TokenTransferScreen
@@ -211,6 +221,7 @@ describe("TokenTransferScreen", () => {
         keyManager: sessionValue.keyManager,
         contractId: "contract-1",
         recipientId: SAMPLE_ID,
+        verifyRecipient: expect.any(Function),
         amount: 2n,
         log: sessionValue.log,
       });
@@ -221,7 +232,11 @@ describe("TokenTransferScreen", () => {
     mockUseSession.mockReturnValue(sessionValue);
     mockUseDpnsName.mockReturnValue(null);
     mockUseResolvedRecipient.mockReturnValue({ status: "not-found" });
-    mockTransferDashMintTokens.mockResolvedValueOnce(undefined);
+    mockTransferDashMintTokens.mockImplementationOnce(
+      async ({ verifyRecipient }) => {
+        await verifyRecipient();
+      },
+    );
 
     render(
       <TokenTransferScreen
@@ -252,7 +267,11 @@ describe("TokenTransferScreen", () => {
     mockUseSession.mockReturnValue(sessionValue);
     mockUseDpnsName.mockReturnValue(null);
     mockUseResolvedRecipient.mockReturnValue(resolved(SAMPLE_ID));
-    mockTransferDashMintTokens.mockResolvedValueOnce(undefined);
+    mockTransferDashMintTokens.mockImplementationOnce(
+      async ({ verifyRecipient }) => {
+        await verifyRecipient();
+      },
+    );
 
     render(
       <TokenTransferScreen
@@ -366,7 +385,11 @@ describe("TokenTransferScreen", () => {
     mockUseSession.mockReturnValue(sessionValue);
     mockUseDpnsName.mockReturnValue(null);
     mockUseResolvedRecipient.mockReturnValue(resolved(SAMPLE_ID));
-    mockTransferDashMintTokens.mockResolvedValueOnce(undefined);
+    mockTransferDashMintTokens.mockImplementationOnce(
+      async ({ verifyRecipient }) => {
+        await verifyRecipient();
+      },
+    );
 
     render(
       <TokenTransferScreen
