@@ -65,6 +65,9 @@ test("remembered browsing rechecks the name on logout and reload", async ({
     localStorage.getItem("dashnote.lastIdentity"),
   );
   expect(remembered).toBeTruthy();
+  // A failed login-time lookup saves name: null, which the recheck would
+  // then overwrite, so the comparisons below need a confirmed name.
+  expect(JSON.parse(remembered!).name).toBeTruthy();
   const stale = JSON.stringify({
     ...JSON.parse(remembered!),
     name: "stale-cached-name",

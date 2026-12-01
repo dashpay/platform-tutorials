@@ -87,6 +87,13 @@ export interface SessionValue {
   logout: () => void;
 }
 
+class SupersededLogin extends Error {
+  constructor() {
+    super("Sign-in was cancelled by another session change.");
+    this.name = "SupersededLogin";
+  }
+}
+
 const SessionContext = createContext<SessionValue | null>(null);
 export { SessionContext };
 
@@ -225,7 +232,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         if (!connected) {
           setStatus("connecting");
           connected = await connect(version);
-          if (sessionVersion.current !== version) return;
+          if (sessionVersion.current !== version) throw new SupersededLogin();
         }
 
         // Detect whether the user pasted a mnemonic or a WIF private key
@@ -258,7 +265,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
           resolvedKeyManager = keyManagerFromKey(auth.identityId, auth);
         }
 
-        if (sessionVersion.current !== version) return;
+        if (sessionVersion.current !== version) throw new SupersededLogin();
         setKeyManager(resolvedKeyManager);
         const resolvedId = resolvedKeyManager.identityId ?? null;
         setIdentityId(resolvedId);

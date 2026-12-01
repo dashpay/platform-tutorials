@@ -621,6 +621,64 @@ describe("SessionProvider", () => {
     expect(ref.current.status).toBe("readonly");
   });
 
+  it("rejects a login that another session change superseded", async () => {
+    const create = Promise.withResolvers<{ identityId: string }>();
+    mockKeyManagerCreate.mockReturnValueOnce(create.promise);
+    const ref = mountSession();
+
+    let outcome!: Promise<unknown>;
+    act(() => {
+      outcome = ref.current.login("test mnemonic", { rememberMe: true }).then(
+        () => null,
+        (err: unknown) => err,
+      );
+    });
+    await act(async () => {
+      ref.current.enterReadOnly();
+    });
+    let err: unknown;
+    await act(async () => {
+      create.resolve({ identityId: "late-id" });
+      err = await outcome;
+    });
+
+    expect(err).toBeInstanceOf(Error);
+    expect((err as Error).message).toMatch(/cancelled/i);
+
+    expect(ref.current.status).toBe("readonly");
+    expect(ref.current.keyManager).toBeNull();
+    expect(localStorage.getItem(REMEMBERED_KEY)).toBeNull();
+  });
+
+  it("ignores a login-time name lookup after logging out", async () => {
+    mockKeyManagerCreate.mockResolvedValue({ identityId: "same-id" });
+    const ref = mountSession();
+    const firstLookup = Promise.withResolvers<string>();
+    mockDpnsUsername.mockReturnValueOnce(firstLookup.promise);
+
+    let firstLogin!: Promise<void>;
+    act(() => {
+      firstLogin = ref.current.login("test mnemonic", { rememberMe: true });
+    });
+    await vi.waitFor(() => expect(mockDpnsUsername).toHaveBeenCalledTimes(1));
+
+    mockDpnsUsername.mockResolvedValueOnce("current.dash");
+    await act(async () => {
+      ref.current.logout();
+    });
+    expect(ref.current.dpnsName).toBe("current");
+
+    await act(async () => {
+      firstLookup.resolve("stale.dash");
+      await firstLogin;
+    });
+
+    expect(ref.current.dpnsName).toBe("current");
+    expect(localStorage.getItem(REMEMBERED_KEY)).toBe(
+      JSON.stringify({ id: "same-id", name: "current" }),
+    );
+  });
+
   it("dispatches a WIF input to loginWithPrivateKey, not IdentityKeyManager", async () => {
     mockLoginWithPrivateKey.mockResolvedValue({
       identityId: "wif-identity-id",

@@ -36,7 +36,7 @@ npm run preview       # Serve the production build
 - The app auto-connects in read-only mode on load against the bundled default contract.
 - Creating, editing, and deleting notes requires login with a testnet identity. The login modal accepts either a BIP-39 mnemonic or a WIF private key for a HIGH/CRITICAL authentication key on the identity; the input field auto-detects which shape was pasted and previews the resolved identity + key fitness before you submit.
 - The shell is a tabbed `AppShell` with three top-level views: **Notes** (two-pane list + editor), **How it works** (an in-app reading guide), and **Settings** (identity, contract, and local-data controls). Deletes go through a confirmation modal.
-- After login, the app resolves the identity's DPNS username (when one is registered) and persists `(identityId, dpnsName)` so the remembered-identity browse path can show a friendly name. DPNS bindings are permanent, so the cached pair is never revalidated.
+- After login, the app resolves the identity's DPNS username (when one is registered) and persists `(identityId, dpnsName)` so the remembered-identity browse path can show a friendly name. A name can be deleted and re-registered by another identity, so the saved name only shows until the app looks it up again.
 - `title` is optional; `message` is required.
 - If `title` is blank, the UI uses the first non-empty line of `message`.
 - If both are blank, the note renders as `Untitled`.
