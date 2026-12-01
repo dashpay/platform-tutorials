@@ -33,8 +33,14 @@ try {
   // Read the native bigint directly. toJSON() cannot safely represent every
   // possible unsigned 64-bit credit value.
   const price = document.properties?.['$price'];
-  if (typeof price !== 'bigint' || price <= 0n) {
+  if (typeof price !== 'bigint') {
     throw new Error(`Name "${NAME_LABEL}.dash" is not currently for sale`);
+  }
+  // A listing at 0 stays on sale, but Platform does not complete a purchase at 0
+  if (price <= 0n) {
+    throw new Error(
+      `Name "${NAME_LABEL}.dash" is listed at 0 and cannot be bought`,
+    );
   }
 
   document.revision = BigInt(document.revision ?? 0) + 1n;

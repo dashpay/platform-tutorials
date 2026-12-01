@@ -1,5 +1,17 @@
 import { setupDashClient } from '../setupDashClient.mjs';
 
+// Price in credits. Platform has no way to take a document off sale: a price
+// of 0 leaves it listed at 0, and a purchase at 0 does not go through. Only a
+// purchase or a transfer clears the price.
+const PRICE = BigInt(process.env.DOCUMENT_PRICE || 100_000_000);
+if (PRICE < 1n) {
+  console.error(
+    'DOCUMENT_PRICE must be at least 1 credit. A price of 0 does not take ' +
+      'the name off sale; it stays listed at 0 and cannot be bought.',
+  );
+  process.exit(1);
+}
+
 const { sdk, keyManager } = await setupDashClient();
 const { identity, identityKey, signer } = await keyManager.getAuth();
 
@@ -7,9 +19,6 @@ const { identity, identityKey, signer } = await keyManager.getAuth();
 // This tutorial lists the `domain` document behind a DPNS name.
 const DPNS_CONTRACT_ID = 'GWRSAVFMjXx8HpQFaNJMqBV7MBgMK4br5UESsB4S31Ec';
 const NAME_LABEL = process.env.NAME_LABEL || 'alice';
-
-// Price in credits. A price of 0 removes the document from sale.
-const PRICE = BigInt(process.env.DOCUMENT_PRICE || 100_000_000);
 
 try {
   const documents = await sdk.documents.query({
@@ -42,11 +51,7 @@ try {
     signer,
   });
 
-  console.log(
-    PRICE === 0n
-      ? `Document for "${NAME_LABEL}.dash" removed from sale.`
-      : `Document for "${NAME_LABEL}.dash" listed for ${PRICE} credits.`,
-  );
+  console.log(`Document for "${NAME_LABEL}.dash" listed for ${PRICE} credits.`);
 } catch (e) {
   console.error('Something went wrong:\n', e.message);
 }
