@@ -112,9 +112,8 @@ export async function registerContract({
   ).setConfig({
     canBeDeleted: false,
     readonly: false,
-    // Must stay false: keepsHistory: true triggers dashpay/platform#3165 —
-    // sdk.contracts.fetch() returns undefined, breaking sdk.documents.query
-    // with "Data contract not found".
+    // Contract history only records contract updates, and Dashnote never
+    // updates its contract. Note history is documentsKeepHistoryContractDefault.
     keepsHistory: false,
     documentsKeepHistoryContractDefault: false,
     documentsMutableContractDefault: true,
