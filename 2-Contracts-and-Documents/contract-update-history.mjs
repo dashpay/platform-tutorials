@@ -17,19 +17,7 @@ if (!DATA_CONTRACT_ID || DATA_CONTRACT_ID === 'YOUR_DATA_CONTRACT_ID') {
 }
 
 try {
-  // Workaround: sdk.contracts.fetch() returns undefined for contracts with
-  // keepsHistory: true due to a proof verification bug (dashpay/platform#3165).
-  // Use getHistory() and take the latest version instead.
-  // Note: for contracts with many revisions, history results may be paginated
-  // and the last entry here may not be the true latest version.
-  const history = await sdk.contracts.getHistory({
-    dataContractId: DATA_CONTRACT_ID,
-  });
-
-  let existingContract;
-  for (const [, contract] of history) {
-    existingContract = contract;
-  }
+  const existingContract = await sdk.contracts.fetch(DATA_CONTRACT_ID);
 
   if (!existingContract) {
     throw new Error(`Contract ${DATA_CONTRACT_ID} not found`);
@@ -48,14 +36,9 @@ try {
   // Apply the updated schemas (enable full validation)
   existingContract.setSchemas(updatedSchemas, undefined, true, undefined);
 
-  // Enable storing of contract history
-  existingContract.setConfig({
-    canBeDeleted: false,
-    readonly: false,
-    keepsHistory: true,
-    documentsKeepHistoryContractDefault: false,
-    documentsMutableContractDefault: true,
-  });
+  // A contract registered with keepsHistory: true (contract-register-history.mjs)
+  // stores this update as a new revision. Read past revisions with
+  // contract-retrieve-history.mjs.
 
   // Submit the update
   await sdk.contracts.update({

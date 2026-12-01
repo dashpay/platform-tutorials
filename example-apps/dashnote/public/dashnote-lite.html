@@ -23,11 +23,11 @@
 
   Gotcha worth knowing
   --------------------
-  - The note contract is registered with keepsHistory: false because
-    keepsHistory: true triggers dashpay/platform#3165 — sdk.contracts.fetch()
-    returns undefined and breaks sdk.documents.query. Notes are mutable, so what
-    you see is the latest revision; older bodies are not reconstructable from
-    the network.
+  - The note contract is registered with keepsHistory: false and
+    documentsKeepHistoryContractDefault: false. Contract history isn't needed
+    because the contract never changes. Notes are mutable and keep no history,
+    so what you see is the latest revision; older bodies are not
+    reconstructable from the network.
 -->
 <!DOCTYPE html>
 <html lang="en">

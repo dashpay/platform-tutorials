@@ -57,7 +57,7 @@ npm run preview       # Serve the production build
 - The schema in [`src/dash/contract.ts`](./src/dash/contract.ts) defines a single document type, `note`, with `title` (optional, max 120 chars), `message` (required, max 10000 chars), and required Platform-managed `$createdAt` / `$updatedAt`.
 - Indices: `byOwnerUpdated` (`$ownerId`, `$updatedAt`) and `byOwnerCreated` (`$ownerId`, `$createdAt`) — both are how the recent-notes list paginates and sorts.
 - `documentsMutable: true` and `canBeDeleted: true` — notes are editable and deletable.
-- `keepsHistory` is forced to `false`. `keepsHistory: true` triggers [dashpay/platform#3165](https://github.com/dashpay/platform/issues/3165), where `sdk.contracts.fetch()` returns undefined and breaks `sdk.documents.query` with "Data contract not found". This is why v1 only shows revision metadata, not previous versions of notes.
+- `keepsHistory` is `false`. Contract history only records updates to the contract itself, and Dashnote never updates its contract. Note history comes from `documentsKeepHistoryContractDefault`, the default the `note` type inherits, which is also `false`. This is why v1 only shows revision metadata, not previous versions of notes.
 
 ## Platform operations at a glance
 
