@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { resolveDpnsName } from "../src/dash/resolveDpnsName";
+import { lookupDpnsName, resolveDpnsName } from "../src/dash/resolveDpnsName";
 import type { DashSdk } from "../src/dash/types";
 
 function makeSdk(username: ReturnType<typeof vi.fn>): DashSdk {
@@ -36,5 +36,24 @@ describe("resolveDpnsName", () => {
   it("returns null when the SDK call throws", async () => {
     const sdk = makeSdk(vi.fn().mockRejectedValue(new Error("network")));
     expect(await resolveDpnsName(sdk, "id-1")).toBeNull();
+  });
+});
+
+describe("lookupDpnsName", () => {
+  it("returns the name without the .dash suffix", async () => {
+    const username = vi.fn().mockResolvedValue("alice.dash");
+    expect(await lookupDpnsName(makeSdk(username), "id-1")).toBe("alice");
+    expect(username).toHaveBeenCalledWith("id-1");
+  });
+
+  it("returns null when there is no name", async () => {
+    const sdk = makeSdk(vi.fn().mockResolvedValue(null));
+    expect(await lookupDpnsName(sdk, "id-1")).toBeNull();
+  });
+
+  it("propagates lookup failures", async () => {
+    const error = new Error("network");
+    const sdk = makeSdk(vi.fn().mockRejectedValue(error));
+    await expect(lookupDpnsName(sdk, "id-1")).rejects.toBe(error);
   });
 });
