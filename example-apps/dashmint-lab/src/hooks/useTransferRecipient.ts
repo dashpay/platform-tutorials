@@ -111,6 +111,7 @@ export function useTransferRecipient(
       verifyRecipient: () => Promise<string>,
     ) => Promise<void>,
     onSuccess: () => void,
+    onSentAfterCancel?: () => void,
   ) {
     if (
       !sdk ||
@@ -120,7 +121,7 @@ export function useTransferRecipient(
       result?.kind === "success"
     )
       return;
-    const current = { cancelled: false };
+    const current = { cancelled: false, verified: false };
     attempt.current = current;
     setSubmitting(true);
     setResult(null);
@@ -131,14 +132,21 @@ export function useTransferRecipient(
         if (current.cancelled) throw new Error("Transfer cancelled.");
         if (check.status === "same") {
           if (raw) primeResolvedRecipient(trimmed, shownId);
+          current.verified = true;
           return shownId;
         }
-        if (check.status === "gone" && raw) return shownId;
+        if (check.status === "gone" && raw) {
+          current.verified = true;
+          return shownId;
+        }
         throw new RecipientRecheckError(check, trimmed, shownId);
       });
       if (!current.cancelled) {
         setConfirmation(null);
         onSuccess();
+      } else if (current.verified) {
+        // The form was closed or edited after the transfer was signed.
+        onSentAfterCancel?.();
       }
     } catch (err) {
       if (current.cancelled) return;

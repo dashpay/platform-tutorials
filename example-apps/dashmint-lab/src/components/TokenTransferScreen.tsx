@@ -91,6 +91,7 @@ export function TokenTransferScreen({
         });
         onTransferred?.();
       },
+      () => onTransferred?.(),
     );
   }
 

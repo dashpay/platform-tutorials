@@ -54,9 +54,14 @@ function setup(kind: "card" | "tokens") {
   } as unknown as ReturnType<typeof useSession>;
   mockUseSession.mockReturnValue(session);
   const onClose = vi.fn();
+  const onTransferred = vi.fn();
   const view = () =>
     kind === "card" ? (
-      <TransferModal card={card} onClose={onClose} />
+      <TransferModal
+        card={card}
+        onClose={onClose}
+        onTransferred={onTransferred}
+      />
     ) : (
       <TokenTransferScreen contractId="contract" />
     );
@@ -85,6 +90,7 @@ function setup(kind: "card" | "tokens") {
     preparation: kind === "card" ? getDocument : getTransfer,
     auth,
     onClose,
+    onTransferred,
   };
 }
 
@@ -319,4 +325,23 @@ it("clears the card confirmation when the modal closes", async () => {
   expect(button().disabled).toBe(false);
   expect(screen.queryByRole("alert")).toBeNull();
   expect(sign).not.toHaveBeenCalled();
+});
+
+it("refreshes cards when the modal closes after the transfer was signed", async () => {
+  const { sign, resolveName, enter, button, ready, onClose, onTransferred } =
+    setup("card");
+  const signed = deferred<undefined>();
+  sign.mockReturnValueOnce(signed.promise);
+  resolveName.mockResolvedValue(OLD_ID);
+  enter("card-close-while-signing.dash");
+  await ready();
+
+  fireEvent.click(button());
+  await waitFor(() => expect(sign).toHaveBeenCalledTimes(1));
+  fireEvent.click(screen.getByRole("button", { name: "Close", exact: true }));
+  expect(onClose).toHaveBeenCalledTimes(1);
+
+  await act(async () => signed.resolve(undefined));
+  expect(onTransferred).toHaveBeenCalledTimes(1);
+  expect(screen.queryByRole("alert")).toBeNull();
 });

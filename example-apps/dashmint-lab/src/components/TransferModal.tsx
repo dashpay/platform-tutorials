@@ -79,6 +79,7 @@ export function TransferModal({
           kind: "success",
           message: "Card transferred successfully.",
         }),
+      () => onTransferred?.(),
     );
   }
 
