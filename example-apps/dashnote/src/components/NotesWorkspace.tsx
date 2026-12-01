@@ -85,6 +85,7 @@ export function NotesWorkspace({
   const [deleting, setDeleting] = useState(false);
   const [deleteRequested, setDeleteRequested] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<DeleteTarget | null>(null);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [revalidating, setRevalidating] = useState(false);
   const [editsReady, setEditsReady] = useState(false);
@@ -94,6 +95,9 @@ export function NotesWorkspace({
   // Monotonic token so a late listMyNotes() response from a previous
   // identity/contract/session can't clobber state for the current one.
   const reloadTokenRef = useRef(0);
+  // Notes deleted this session. Reads still in flight, or served by a node
+  // that hasn't seen the delete yet, must not bring them back.
+  const deletedIdsRef = useRef<Set<string>>(new Set());
   // Mirror editor state in refs so revalidation routines can compare against
   // the live values without participating in their dependency arrays (which
   // would re-fire effects on every keystroke).
@@ -234,12 +238,14 @@ export function NotesWorkspace({
       const startedIdentityId = identityId;
       const startedContractId = contractId;
       try {
-        const nextNotes = await listMyNotes({
-          sdk,
-          contractId,
-          ownerId: identityId,
-          log,
-        });
+        const nextNotes = (
+          await listMyNotes({
+            sdk,
+            contractId,
+            ownerId: identityId,
+            log,
+          })
+        ).filter((note) => !deletedIdsRef.current.has(note.id));
         // Bail if a newer reload started, or session keys changed under us.
         if (
           reloadTokenRef.current !== myToken ||
@@ -351,7 +357,6 @@ export function NotesWorkspace({
   useEffect(() => {
     lastRevalidatedAt.current = 0;
     if (status !== "authenticated" && status !== "browsing") return;
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- fetchNotes only sets state after its first await
     void fetchNotes();
     // fetchNotes intentionally omitted so a layout change (isDesktop) doesn't
     // trigger a refetch.
@@ -368,6 +373,7 @@ export function NotesWorkspace({
       try {
         const note = await getNote({ sdk, contractId, noteId, log });
         if (loadTokenRef.current !== token) return;
+        if (deletedIdsRef.current.has(noteId)) return;
         setSelectedNote(note);
         if (!note) {
           setTitle("");
@@ -625,18 +631,41 @@ export function NotesWorkspace({
 
   function requestDelete() {
     if (!sdk || !keyManager || !contractId || !isAuthed || !selectedId) return;
+    if (deleting) return;
     if (selectedId === "new") {
       resetDraft();
       return;
     }
     setDeleteTarget({ id: selectedId, title });
+    setDeleteError(null);
     setDeleteRequested(true);
   }
 
   function requestDeleteNote(note: NoteRecord) {
-    if (!sdk || !keyManager || !contractId || !isAuthed) return;
+    if (!sdk || !keyManager || !contractId || !isAuthed || deleting) return;
     setDeleteTarget({ id: note.id, title: note.title ?? "" });
+    setDeleteError(null);
     setDeleteRequested(true);
+  }
+
+  function forgetNote(noteId: string) {
+    deletedIdsRef.current.add(noteId);
+    const remaining = notesRef.current.filter((n) => n.id !== noteId);
+    notesRef.current = remaining;
+    setNotes(remaining);
+    if (identityId && contractId) {
+      saveCachedNotes(identityId, contractId, NETWORK, remaining);
+    }
+    if (selectedIdRef.current === noteId) {
+      setSelectedId(null);
+      setSelectedNote(null);
+      setTitle("");
+      setMessage("");
+      setBaselineTitle("");
+      setBaselineMessage("");
+      setError(null);
+      setConflictWarning(null);
+    }
   }
 
   async function confirmDelete() {
@@ -646,8 +675,9 @@ export function NotesWorkspace({
     const noteId = deleteTarget.id;
 
     setDeleting(true);
-    setError(null);
+    setDeleteError(null);
     inFlightWriteRef.current = true;
+    let deleted = false;
     try {
       await deleteNote({
         sdk,
@@ -656,29 +686,34 @@ export function NotesWorkspace({
         noteId,
         log: withDetail(log, "documents.delete"),
       });
+      deleted = true;
       log("Note deleted.", {
         level: "success",
         detail: `id ${noteId.slice(0, 8)}…`,
       });
-      setDeleteRequested(false);
-      setDeleteTarget(null);
-      if (selectedIdRef.current === noteId) {
-        setSelectedId(null);
-        setSelectedNote(null);
-        setTitle("");
-        setMessage("");
-        setBaselineTitle("");
-        setBaselineMessage("");
-        setError(null);
-        setConflictWarning(null);
-      }
-      await reloadNotes();
     } catch (err) {
-      setError(errorMessage(err));
+      // A delete of a note that is already gone fails without a reliable
+      // error code, so ask the network whether the note still exists.
+      const latest = await getNote({ sdk, contractId, noteId, log }).catch(
+        () => undefined,
+      );
+      if (latest === null) {
+        deleted = true;
+        log("Note was already deleted.", {
+          detail: `id ${noteId.slice(0, 8)}…`,
+        });
+      } else {
+        setDeleteError(errorMessage(err));
+      }
     } finally {
       inFlightWriteRef.current = false;
       setDeleting(false);
     }
+    if (!deleted) return;
+    setDeleteRequested(false);
+    setDeleteTarget(null);
+    forgetNote(noteId);
+    void reloadNotes();
   }
 
   return (
@@ -769,9 +804,11 @@ export function NotesWorkspace({
         open={deleteRequested}
         noteTitle={deleteTarget?.title ?? title}
         deleting={deleting}
+        error={deleteError}
         onCancel={() => {
           setDeleteRequested(false);
           setDeleteTarget(null);
+          setDeleteError(null);
         }}
         onConfirm={() => void confirmDelete()}
       />

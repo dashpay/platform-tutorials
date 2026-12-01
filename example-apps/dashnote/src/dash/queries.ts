@@ -101,6 +101,7 @@ export async function listMyNotes({
   log?: Logger;
 }): Promise<NoteRecord[]> {
   log?.("Loading your notes…");
+  const started = Date.now();
   const results = await sdk.documents.query({
     dataContractId: contractId,
     documentTypeName: "note",
@@ -112,9 +113,11 @@ export async function listMyNotes({
     limit,
   });
 
-  return normalizeNotes(results).sort(
+  const notes = normalizeNotes(results).sort(
     (left, right) => (right.updatedAt ?? 0) - (left.updatedAt ?? 0),
   );
+  log?.(`Loaded ${notes.length} notes (${Date.now() - started} ms).`);
+  return notes;
 }
 
 export async function getNote({

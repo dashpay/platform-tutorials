@@ -133,6 +133,22 @@ describe("DeleteNoteModal", () => {
     expect(onCancel).not.toHaveBeenCalled();
   });
 
+  it("shows a delete error inside the dialog", () => {
+    render(
+      <DeleteNoteModal
+        open
+        noteTitle="Groceries"
+        deleting={false}
+        error="Broadcast rejected"
+        onCancel={vi.fn()}
+        onConfirm={vi.fn()}
+      />,
+    );
+    const alert = screen.getByRole("alert");
+    expect(alert.textContent).toMatch(/delete failed/i);
+    expect(alert.textContent).toMatch(/broadcast rejected/i);
+  });
+
   it("ignores backdrop dismiss while deleting", () => {
     const onCancel = vi.fn();
     render(
