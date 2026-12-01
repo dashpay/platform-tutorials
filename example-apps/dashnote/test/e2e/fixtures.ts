@@ -271,10 +271,16 @@ async function waitForToastsToClear(page: Page) {
 }
 
 // Testnet writes and reloads can outlast the default 30 s test timeout, so
-// helpers that wait on them add their own worst case to the budget.
+// helpers that wait on them add their own worst case to the budget. Inside a
+// hook, testInfo.timeout still reports the test's budget, so track the total
+// here to let repeated calls add up.
+const extendedTimeouts = new WeakMap<object, number>();
 function extendTestTimeout(ms: number) {
   const info = base.info();
-  if (info.timeout > 0) info.setTimeout(info.timeout + ms);
+  if (info.timeout === 0) return;
+  const next = (extendedTimeouts.get(info) ?? info.timeout) + ms;
+  extendedTimeouts.set(info, next);
+  info.setTimeout(next);
 }
 
 /**
@@ -296,26 +302,31 @@ export async function createNoteViaEditor(
 
 /**
  * Delete a note by title via the UI. Selects the note in the list, hits
- * Delete, and confirms in the DeleteNoteModal. Returns early if the note
- * is no longer listed.
+ * Delete, and confirms in the DeleteNoteModal. With `ifListed`, returns
+ * early when the note is no longer listed (for best-effort cleanup).
  */
-export async function deleteNoteByTitle(page: Page, title: string) {
+export async function deleteNoteByTitle(
+  page: Page,
+  title: string,
+  { ifListed = false }: { ifListed?: boolean } = {},
+) {
   extendTestTimeout(150_000);
+  // A delete that is still in flight keeps its dialog open and disables the
+  // Delete triggers.
+  await expect(page.getByRole("button", { name: /deleting…/i })).toHaveCount(
+    0,
+    { timeout: 60_000 },
+  );
   // On mobile the list is hidden when a note is selected; surface it
   // first so the target button is clickable.
   await returnToList(page);
   const item = page.locator("button", { hasText: title }).first();
-  if (!(await item.isVisible().catch(() => false))) return;
+  if (ifListed && !(await item.isVisible().catch(() => false))) return;
   await item.click();
   // Title input should populate once the detail loads.
   await expect(page.getByLabel("Title")).toHaveValue(title, {
     timeout: 30_000,
   });
-  // A delete that is still in flight disables the Delete triggers.
-  await expect(page.getByRole("button", { name: /deleting…/i })).toHaveCount(
-    0,
-    { timeout: 60_000 },
-  );
 
   if (isMobile(page)) {
     await page.getByRole("button", { name: /note actions/i }).click();
@@ -389,7 +400,7 @@ export async function cleanupE2eNotes(page: Page) {
       }
     }
     if (!targetTitle) return;
-    await deleteNoteByTitle(page, targetTitle);
+    await deleteNoteByTitle(page, targetTitle, { ifListed: true });
   }
 }
 

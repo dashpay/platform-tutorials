@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -1288,6 +1289,80 @@ describe("NotesWorkspace", () => {
         expect(screen.queryByText("Alpha note")).toBeNull();
         expect(screen.queryByText(/unconfirmed/i)).toBeNull();
         expect(cachedIds()).toEqual(["note-b"]);
+      });
+
+      it("lets a later list bring back a note that only looked deleted", async () => {
+        mockUseSession.mockReturnValue(makeSession());
+        // The fallback read and the first reload come from a node that is
+        // still behind the note's create; the next reload has caught up.
+        mockListMyNotes
+          .mockResolvedValueOnce([noteA, noteB])
+          .mockResolvedValueOnce([noteB])
+          .mockResolvedValue([noteA, noteB]);
+        mockDeleteNote.mockRejectedValue(new Error("Broadcast rejected"));
+        mockGetNote.mockResolvedValue(null);
+
+        render(
+          <NotesWorkspace onOpenLogin={vi.fn()} onOpenSettings={vi.fn()} />,
+        );
+        await screen.findByText("Alpha note");
+
+        openRowDelete(/actions for alpha note/i);
+        confirmInDialog();
+        await waitFor(() => {
+          expect(mockListMyNotes).toHaveBeenCalledTimes(2);
+        });
+        expect(screen.queryByText("Alpha note")).toBeNull();
+
+        Object.defineProperty(document, "visibilityState", {
+          configurable: true,
+          get: () => "visible",
+        });
+        Object.defineProperty(document, "hidden", {
+          configurable: true,
+          get: () => false,
+        });
+        vi.spyOn(Date, "now").mockReturnValue(Date.now() + 60_000);
+        document.dispatchEvent(new Event("visibilitychange"));
+        expect(await screen.findByText("Alpha note")).toBeTruthy();
+        expect(cachedIds()).toEqual(["note-a", "note-b"]);
+      });
+
+      it("does not touch another identity's notes when a delete lands after switching", async () => {
+        mockUseSession.mockReturnValue(makeSession());
+        const otherNote = { ...noteB, id: "note-x", ownerId: "identity-2" };
+        mockListMyNotes
+          .mockResolvedValueOnce([noteA, noteB])
+          .mockResolvedValue([otherNote]);
+        let finishDelete: () => void = () => {};
+        mockDeleteNote.mockReturnValue(
+          new Promise<void>((resolve) => {
+            finishDelete = resolve;
+          }),
+        );
+
+        const { rerender } = render(
+          <NotesWorkspace onOpenLogin={vi.fn()} onOpenSettings={vi.fn()} />,
+        );
+        await screen.findByText("Alpha note");
+        openRowDelete(/actions for alpha note/i);
+        confirmInDialog();
+        await waitFor(() => expect(mockDeleteNote).toHaveBeenCalledTimes(1));
+
+        mockUseSession.mockReturnValue(
+          makeSession({ identityId: "identity-2" }),
+        );
+        rerender(
+          <NotesWorkspace onOpenLogin={vi.fn()} onOpenSettings={vi.fn()} />,
+        );
+        await screen.findByText("Beta note");
+        const listCalls = mockListMyNotes.mock.calls.length;
+
+        await act(async () => finishDelete());
+
+        expect(mockListMyNotes).toHaveBeenCalledTimes(listCalls);
+        expect(screen.getByText("Beta note")).toBeTruthy();
+        expect(cachedIds()).toEqual(["note-a", "note-b"]);
       });
 
       it("keeps the dialog locked while a delete never settles", async () => {

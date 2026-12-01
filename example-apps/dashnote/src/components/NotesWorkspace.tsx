@@ -125,6 +125,10 @@ export function NotesWorkspace({
   useEffect(() => {
     selectedIdRef.current = selectedId;
   }, [selectedId]);
+  const workspaceRef = useRef({ identityId, contractId });
+  useEffect(() => {
+    workspaceRef.current = { identityId, contractId };
+  }, [identityId, contractId]);
 
   // Hydrate from cache synchronously when identity/contract/session changes.
   // Resets the edit gate so saves can't go out against possibly-stale cached
@@ -648,8 +652,8 @@ export function NotesWorkspace({
     setDeleteRequested(true);
   }
 
-  function forgetNote(noteId: string) {
-    deletedIdsRef.current.add(noteId);
+  function forgetNote(noteId: string, confirmed: boolean) {
+    if (confirmed) deletedIdsRef.current.add(noteId);
     const remaining = notesRef.current.filter((n) => n.id !== noteId);
     notesRef.current = remaining;
     setNotes(remaining);
@@ -678,6 +682,7 @@ export function NotesWorkspace({
     setDeleteError(null);
     inFlightWriteRef.current = true;
     let deleted = false;
+    let confirmed = false;
     try {
       await deleteNote({
         sdk,
@@ -687,13 +692,16 @@ export function NotesWorkspace({
         log: withDetail(log, "documents.delete"),
       });
       deleted = true;
+      confirmed = true;
       log("Note deleted.", {
         level: "success",
         detail: `id ${noteId.slice(0, 8)}…`,
       });
     } catch (err) {
       // A delete of a note that is already gone fails without a reliable
-      // error code, so ask the network whether the note still exists.
+      // error code, so ask the network whether the note still exists. The
+      // answer may come from a node that is behind, so the row is only
+      // hidden until the next reload.
       const latest = await getNote({ sdk, contractId, noteId, log }).catch(
         () => undefined,
       );
@@ -712,7 +720,13 @@ export function NotesWorkspace({
     if (!deleted) return;
     setDeleteRequested(false);
     setDeleteTarget(null);
-    forgetNote(noteId);
+    if (
+      workspaceRef.current.identityId !== identityId ||
+      workspaceRef.current.contractId !== contractId
+    ) {
+      return;
+    }
+    forgetNote(noteId, confirmed);
     void reloadNotes();
   }
 
