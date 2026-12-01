@@ -59,7 +59,9 @@ function App() {
   } = session;
 
   const [tab, setTab] = useState<TopTab>("collection");
-  const [subTab, setSubTab] = useState<CollectionSubTab>("all");
+  const [subTab, setSubTab] = useState<CollectionSubTab>(
+    status === "authenticated" ? "my" : "all",
+  );
   const [loginOpen, setLoginOpen] = useState(false);
   const [transferCard, setTransferCard] = useState<ModalCard>(null);
   const [priceCard, setPriceCard] = useState<ModalCard>(null);
@@ -91,10 +93,12 @@ function App() {
   }, [status, browseOnly]);
 
   // Default sub-tab: "My" when logged in, otherwise "All".
-  useEffect(() => {
+  const [prevStatus, setPrevStatus] = useState(status);
+  if (status !== prevStatus) {
+    setPrevStatus(status);
     if (status === "authenticated") setSubTab("my");
     else if (status === "browsing") setSubTab("all");
-  }, [status]);
+  }
 
   // Re-fetch token balance whenever token-related tabs become active. The balance
   // effect in SessionContext only runs on login/logout/contract change, so

@@ -122,6 +122,80 @@ export function NotesWorkspace({
     selectedIdRef.current = selectedId;
   }, [selectedId]);
 
+  // Hydrate from cache synchronously when identity/contract/session changes.
+  // Resets the edit gate so saves can't go out against possibly-stale cached
+  // state until the revalidation effect below confirms it.
+  const sessionKey = { identityId, contractId, status, sdk };
+  const [hydratedFor, setHydratedFor] = useState<typeof sessionKey | null>(
+    null,
+  );
+  if (
+    hydratedFor === null ||
+    identityId !== hydratedFor.identityId ||
+    contractId !== hydratedFor.contractId ||
+    status !== hydratedFor.status ||
+    sdk !== hydratedFor.sdk
+  ) {
+    setHydratedFor(sessionKey);
+    setEditsReady(false);
+    if (
+      !identityId ||
+      !contractId ||
+      (status !== "authenticated" && status !== "browsing")
+    ) {
+      setNotes([]);
+    } else {
+      const cached = loadCachedNotes(identityId, contractId, NETWORK);
+      const hasCached = Boolean(cached && cached.length > 0);
+      if (cached && hasCached) {
+        setNotes(cached);
+        // Auto-select the first cached note on desktop so the editor pane has
+        // something to show before listMyNotes resolves. Mobile keeps the
+        // list view as today.
+        if (isDesktop && selectedId === null) setSelectedId(cached[0].id);
+      }
+      // The revalidation effect starts once the SDK is connected.
+      if (sdk) {
+        if (!hasCached && notes.length === 0) setListLoading(true);
+        setRevalidating(true);
+        setError(null);
+      }
+    }
+  }
+
+  // Seed the editor from the cached list when the selection changes; the
+  // detail effect below then fetches the latest revision.
+  const [seededFor, setSeededFor] = useState({
+    selectedId,
+    sdk,
+    contractId,
+    identityId,
+  });
+  if (
+    selectedId !== seededFor.selectedId ||
+    sdk !== seededFor.sdk ||
+    contractId !== seededFor.contractId ||
+    identityId !== seededFor.identityId
+  ) {
+    setSeededFor({ selectedId, sdk, contractId, identityId });
+    if (selectedId === "new") {
+      setSelectedNote(null);
+      setConflictWarning(null);
+    } else if (!selectedId || !sdk || !contractId) {
+      setSelectedNote(null);
+    } else {
+      setConflictWarning(null);
+      const cached = notes.find((note) => note.id === selectedId) ?? null;
+      if (cached) {
+        setSelectedNote(cached);
+        setTitle(cached.title ?? "");
+        setMessage(cached.message ?? "");
+        setBaselineTitle(cached.title ?? "");
+        setBaselineMessage(cached.message ?? "");
+      }
+    }
+  }
+
   const isAuthed = status === "authenticated";
   const isBrowsing = status === "browsing";
   const canRead = isAuthed || isBrowsing;
@@ -148,35 +222,13 @@ export function NotesWorkspace({
     setError(null);
   }, []);
 
-  const reloadNotes = useCallback(
+  // Network half of a reload. Sets no state before its first await, so the
+  // session effect can start it directly.
+  const fetchNotes = useCallback(
     async (preferredId?: SelectedNoteId) => {
-      const sessionTornDown =
-        !contractId ||
-        !identityId ||
-        (status !== "authenticated" && status !== "browsing");
-      if (sessionTornDown) {
-        setNotes([]);
-        setSelectedNote(null);
-        setSelectedId(null);
-        setTitle("");
-        setMessage("");
-        setBaselineTitle("");
-        setBaselineMessage("");
-        setEditsReady(false);
-        return;
-      }
-      if (!sdk) {
-        // SDK is still connecting after a remembered-identity rehydrate. Keep
-        // any cached notes on screen and wait for the effect to re-run once
-        // `sdk` lands in the deps array.
-        return;
-      }
-
+      if (!sdk || !contractId || !identityId) return;
       const prevNotes = notesRef.current;
       const hadNotes = prevNotes.length > 0;
-      if (!hadNotes) setListLoading(true);
-      setRevalidating(true);
-      setError(null);
       reloadTokenRef.current += 1;
       const myToken = reloadTokenRef.current;
       const startedIdentityId = identityId;
@@ -258,42 +310,51 @@ export function NotesWorkspace({
         }
       }
     },
-    [contractId, identityId, log, sdk, status, isDesktop],
+    [contractId, identityId, log, sdk, isDesktop],
   );
 
-  // Hydrate from cache synchronously when identity/contract changes, then kick
-  // off background revalidation. Resets edit gate so saves can't go out against
-  // possibly-stale cached state until the chain confirms it.
-  useEffect(() => {
-    if (
-      !identityId ||
-      !contractId ||
-      (status !== "authenticated" && status !== "browsing")
-    ) {
-      setNotes([]);
-      setEditsReady(false);
-      lastRevalidatedAt.current = 0;
-      return;
-    }
-    const cached = loadCachedNotes(identityId, contractId, NETWORK);
-    if (cached && cached.length > 0) {
-      setNotes(cached);
-      // Sync the ref immediately so the revalidation that runs in this same
-      // turn sees `hadNotes=true` and won't wipe the list on a network error.
-      notesRef.current = cached;
-      // Auto-select the first cached note on desktop so the editor pane has
-      // something to show before listMyNotes resolves. Mobile keeps the list
-      // view as today.
-      if (isDesktop && selectedIdRef.current === null) {
-        setSelectedId(cached[0].id);
+  const reloadNotes = useCallback(
+    async (preferredId?: SelectedNoteId) => {
+      const sessionTornDown =
+        !contractId ||
+        !identityId ||
+        (status !== "authenticated" && status !== "browsing");
+      if (sessionTornDown) {
+        setNotes([]);
+        setSelectedNote(null);
+        setSelectedId(null);
+        setTitle("");
+        setMessage("");
+        setBaselineTitle("");
+        setBaselineMessage("");
+        setEditsReady(false);
+        return;
       }
-    }
-    setEditsReady(false);
+      if (!sdk) {
+        // SDK is still connecting after a remembered-identity rehydrate. Keep
+        // any cached notes on screen and wait for the effect to re-run once
+        // `sdk` lands in the deps array.
+        return;
+      }
+
+      if (notesRef.current.length === 0) setListLoading(true);
+      setRevalidating(true);
+      setError(null);
+      await fetchNotes(preferredId);
+    },
+    [contractId, identityId, sdk, status, fetchNotes],
+  );
+
+  // Revalidate against the network once the cache hydrate above has run.
+  // `sdk` is in the deps so the reload re-runs once a rehydrated session
+  // finishes connecting.
+  useEffect(() => {
     lastRevalidatedAt.current = 0;
-    void reloadNotes();
-    // reloadNotes intentionally omitted — it depends on `notes` and would
-    // re-trigger this effect on every list change. `sdk` is in the deps so the
-    // reload re-runs once a rehydrated session finishes connecting.
+    if (status !== "authenticated" && status !== "browsing") return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- fetchNotes only sets state after its first await
+    void fetchNotes();
+    // fetchNotes intentionally omitted so a layout change (isDesktop) doesn't
+    // trigger a refetch.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [identityId, contractId, status, sdk]);
 
@@ -358,26 +419,9 @@ export function NotesWorkspace({
   );
 
   useEffect(() => {
-    if (selectedId === "new") {
-      setSelectedNote(null);
-      setConflictWarning(null);
-      return;
-    }
-    if (!selectedId || !sdk || !contractId) {
-      setSelectedNote(null);
-      return;
-    }
-    setConflictWarning(null);
-    const cached =
-      notesRef.current.find((note) => note.id === selectedId) ?? null;
-    if (cached) {
-      setSelectedNote(cached);
-      setTitle(cached.title ?? "");
-      setMessage(cached.message ?? "");
-      setBaselineTitle(cached.title ?? "");
-      setBaselineMessage(cached.message ?? "");
-    }
-    void loadNoteDetail(selectedId, Boolean(cached));
+    if (!selectedId || selectedId === "new" || !sdk || !contractId) return;
+    const cached = notesRef.current.some((note) => note.id === selectedId);
+    void loadNoteDetail(selectedId, cached);
   }, [contractId, loadNoteDetail, sdk, selectedId]);
 
   // Background revalidation: refetch on tab focus (with throttle) and on a

@@ -3,7 +3,7 @@
  * The mnemonic is passed to session.login() and goes out of scope
  * as soon as the async call returns. Never stored.
  */
-import { useEffect, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import { registerContract } from "../dash/contract";
 import { errorMessage } from "../dash/logger";
 import { useSession } from "../session/useSession";
@@ -28,9 +28,11 @@ export function LoginModal({ open, onClose }: LoginModalProps) {
 
   // Keep the input in sync when session.contractId changes (e.g. after
   // Register-contract) so the modal always shows the current value.
-  useEffect(() => {
+  const [prevContractId, setPrevContractId] = useState(session.contractId);
+  if (session.contractId !== prevContractId) {
+    setPrevContractId(session.contractId);
     setContractInput(session.contractId ?? "");
-  }, [session.contractId]);
+  }
 
   function handleApplyContract() {
     const trimmed = contractInput.trim();

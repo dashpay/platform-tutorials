@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import { transferCard } from "../dash/transferCard";
 import { errorMessage } from "../dash/logger";
 import type { Card } from "../dash/queries";
@@ -37,6 +37,15 @@ export function TransferModal({
   const [submitting, setSubmitting] = useState(false);
   const [result, setResult] = useState<OperationResult | null>(null);
 
+  const [prevCard, setPrevCard] = useState(card);
+  if (card !== prevCard) {
+    setPrevCard(card);
+    if (card) {
+      setRecipient("");
+      setResult(null);
+    }
+  }
+
   const trimmedRecipient = recipient.trim();
   const mode: RecipientMode = trimmedRecipient
     ? classifyRecipientInput(trimmedRecipient)
@@ -56,13 +65,6 @@ export function TransferModal({
       ? trimmedRecipient
       : null;
   const reverseName = useDpnsName(session.sdk, idForReverse);
-
-  useEffect(() => {
-    if (card) {
-      setRecipient("");
-      setResult(null);
-    }
-  }, [card]);
 
   const resolvedId =
     resolved.status === "resolved" ? resolved.identityId : null;

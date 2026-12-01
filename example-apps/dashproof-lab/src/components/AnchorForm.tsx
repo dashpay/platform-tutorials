@@ -1,5 +1,4 @@
 import {
-  useEffect,
   useMemo,
   useRef,
   useState,
@@ -60,10 +59,6 @@ export function AnchorForm({
   const inputId = "anchor-file-input";
   const inputRef = useRef<HTMLInputElement | null>(null);
 
-  useEffect(() => {
-    setStatusText(null);
-  }, [selectedFile, chainId, note]);
-
   const dropzoneClassName = useMemo(
     () =>
       `mt-2 rounded-lg border border-dashed bg-bg transition ${
@@ -78,6 +73,7 @@ export function AnchorForm({
     const requestId = fileSelectionRef.current + 1;
     fileSelectionRef.current = requestId;
     setSelectedFile(file);
+    setStatusText(null);
     setEntryHash(null);
     setHashHex("");
     setHashCopied(false);
@@ -340,6 +336,7 @@ export function AnchorForm({
             onChange={(event) => {
               const nextValue = event.target.value;
               setChainId(nextValue);
+              setStatusText(null);
               chainIdAutoManagedRef.current = nextValue.trim().length === 0;
             }}
             placeholder="invoice-2026-04"
@@ -392,7 +389,10 @@ export function AnchorForm({
           </div>
           <textarea
             value={note}
-            onChange={(event) => setNote(event.target.value)}
+            onChange={(event) => {
+              setNote(event.target.value);
+              setStatusText(null);
+            }}
             rows={3}
             className="mt-2 w-full rounded-md border border-line bg-bg px-3 py-2 text-[13px] text-ink outline-none transition focus:border-accent-dim"
             placeholder="Notes about this file"

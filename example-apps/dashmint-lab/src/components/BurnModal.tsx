@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import { burnCard } from "../dash/burnCard";
 import { errorMessage } from "../dash/logger";
 import type { Card } from "../dash/queries";
@@ -24,10 +24,12 @@ export function BurnModal({ card, onClose, onBurned }: BurnModalProps) {
   const [submitting, setSubmitting] = useState(false);
   const [result, setResult] = useState<OperationResult | null>(null);
 
-  useEffect(() => {
+  const [prevCard, setPrevCard] = useState(card);
+  if (card !== prevCard) {
+    setPrevCard(card);
     setConfirmed(false);
     setResult(null);
-  }, [card]);
+  }
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { purchaseCard } from "../dash/purchaseCard";
 import { errorMessage } from "../dash/logger";
 import type { Card } from "../dash/queries";
@@ -32,12 +32,14 @@ export function PurchaseModal({
   const insufficientCredits =
     session.balance !== null && price !== null && session.balance < price;
 
-  useEffect(() => {
+  const [prevCard, setPrevCard] = useState(card);
+  if (card !== prevCard) {
+    setPrevCard(card);
     if (card) {
       setResult(null);
       setSubmitting(false);
     }
-  }, [card]);
+  }
 
   async function handleBuy() {
     if (

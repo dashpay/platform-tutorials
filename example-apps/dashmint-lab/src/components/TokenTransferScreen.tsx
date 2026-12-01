@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import {
   classifyRecipientInput,
   type RecipientMode,
@@ -37,12 +37,23 @@ export function TokenTransferScreen({
   const [submitting, setSubmitting] = useState(false);
   const [result, setResult] = useState<OperationResult | null>(null);
 
-  useEffect(() => {
+  const scope = {
+    contractId,
+    identityId: session.identityId,
+    status: session.status,
+  };
+  const [prevScope, setPrevScope] = useState(scope);
+  if (
+    scope.contractId !== prevScope.contractId ||
+    scope.identityId !== prevScope.identityId ||
+    scope.status !== prevScope.status
+  ) {
+    setPrevScope(scope);
     setRecipient("");
     setAmountInput("");
     setResult(null);
     setSubmitting(false);
-  }, [contractId, session.identityId, session.status]);
+  }
 
   const trimmedRecipient = recipient.trim();
   const recipientMode: RecipientMode = trimmedRecipient
