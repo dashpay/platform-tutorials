@@ -16,12 +16,15 @@ try {
     throw new Error('Set DOCUMENT_RECIPIENT_ID to the new owner identity ID');
   }
 
+  // Convert label to homograph-safe form for normalized lookup
+  const normalizedLabel = await sdk.dpns.convertToHomographSafe(NAME_LABEL);
+
   const documents = await sdk.documents.query({
     dataContractId: DPNS_CONTRACT_ID,
     documentTypeName: 'domain',
     where: [
       ['normalizedParentDomainName', '==', 'dash'],
-      ['normalizedLabel', '==', NAME_LABEL.toLowerCase()],
+      ['normalizedLabel', '==', normalizedLabel],
     ],
   });
   const document = [...documents.values()][0];
