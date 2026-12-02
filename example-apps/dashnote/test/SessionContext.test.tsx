@@ -9,7 +9,6 @@ const {
   mockKeyManagerCreate,
   mockRefreshContractCache,
   mockDpnsUsername,
-  mockResolveDpnsName,
   mockLoginWithPrivateKey,
   mockToastError,
   mockToastSuccess,
@@ -18,7 +17,6 @@ const {
   mockKeyManagerCreate: vi.fn(),
   mockRefreshContractCache: vi.fn(),
   mockDpnsUsername: vi.fn(),
-  mockResolveDpnsName: vi.fn(),
   mockLoginWithPrivateKey: vi.fn(),
   mockToastError: vi.fn(),
   mockToastSuccess: vi.fn(),
@@ -37,14 +35,6 @@ vi.mock("../src/dash/loginWithPrivateKey", () => ({
   WrongKeyPurposeError: class WrongKeyPurposeError extends Error {},
   KeyDisabledError: class KeyDisabledError extends Error {},
   InvalidPrivateKeyError: class InvalidPrivateKeyError extends Error {},
-}));
-
-// Default resolver delegates to the real implementation (which calls
-// sdk.dpns.username — already mocked via mockDpnsUsername). Specific tests
-// override this to make resolveDpnsName itself throw, exercising the outer
-// try/catch in SessionContext.
-vi.mock("../src/dash/resolveDpnsName", () => ({
-  resolveDpnsName: mockResolveDpnsName,
 }));
 
 vi.mock("../src/dash/contract", async () => {
@@ -103,18 +93,9 @@ beforeEach(() => {
     documents: {},
     dpns: { username: mockDpnsUsername },
   });
-  // Default behavior mirrors the real resolveDpnsName: forward to
-  // sdk.dpns.username, strip the .dash suffix, and return null on null/empty.
-  // Tests that need the resolver to throw outright override this.
   mockToastError.mockReset();
   mockToastSuccess.mockReset();
-  mockResolveDpnsName.mockReset();
   mockLoginWithPrivateKey.mockReset();
-  mockResolveDpnsName.mockImplementation(async (sdk, identityId) => {
-    const result = await sdk.dpns.username(identityId);
-    if (typeof result !== "string" || result.length === 0) return null;
-    return result.endsWith(".dash") ? result.slice(0, -5) : result;
-  });
 });
 
 afterEach(() => {
@@ -222,10 +203,7 @@ describe("SessionProvider", () => {
     mockKeyManagerCreate.mockResolvedValue({
       identityId: "logged-in-identity-id",
     });
-    // Make resolveDpnsName itself throw, escaping its internal try/catch
-    // (e.g., a future refactor removes the swallow, or sdk.dpns is missing).
-    // The session must still reach authenticated state with dpnsName=null.
-    mockResolveDpnsName.mockRejectedValue(new Error("DPNS service down"));
+    mockDpnsUsername.mockRejectedValue(new Error("DPNS service down"));
     const ref = mountSession();
 
     await act(async () => {
@@ -244,6 +222,24 @@ describe("SessionProvider", () => {
     expect(mockToastError).not.toHaveBeenCalled();
   });
 
+  it("retains the remembered name when DPNS rejects during login as that identity", async () => {
+    const remembered = { id: "logged-in-identity-id", name: "alice" };
+    localStorage.setItem(REMEMBERED_KEY, JSON.stringify(remembered));
+    mockKeyManagerCreate.mockResolvedValue({ identityId: remembered.id });
+    mockDpnsUsername.mockRejectedValueOnce(new Error("DPNS service down"));
+    const ref = mountSession();
+
+    await act(async () => {
+      await ref.current.login("test mnemonic", { rememberMe: true });
+    });
+
+    expect(ref.current.status).toBe("authenticated");
+    expect(ref.current.dpnsName).toBe("alice");
+    expect(localStorage.getItem(REMEMBERED_KEY)).toBe(
+      JSON.stringify(remembered),
+    );
+  });
+
   it("hydrates dpnsName from the remembered identity record on mount", () => {
     localStorage.setItem(
       REMEMBERED_KEY,
@@ -253,19 +249,105 @@ describe("SessionProvider", () => {
     expect(ref.current.dpnsName).toBe("alice");
   });
 
-  it("viewAsRemembered skips the DPNS lookup when a name is already cached", async () => {
+  it.each([
+    ["bob.dash", "bob"],
+    [null, null],
+  ])("replaces the saved name when DPNS returns %s", async (result, name) => {
     localStorage.setItem(
       REMEMBERED_KEY,
       JSON.stringify({ id: "stored-identity-id", name: "alice" }),
     );
+    const lookup = Promise.withResolvers<string | null>();
+    mockDpnsUsername.mockReturnValueOnce(lookup.promise);
+    const ref = mountSession();
+    let browsing: Promise<void>;
+
+    await act(async () => {
+      browsing = ref.current.viewAsRemembered();
+    });
+    expect(mockDpnsUsername).toHaveBeenCalledWith("stored-identity-id");
+    expect(ref.current.dpnsName).toBe("alice");
+
+    await act(async () => {
+      lookup.resolve(result);
+      await browsing;
+    });
+
+    expect(ref.current.dpnsName).toBe(name);
+    expect(localStorage.getItem(REMEMBERED_KEY)).toBe(
+      JSON.stringify({ id: "stored-identity-id", name }),
+    );
+  });
+
+  it("retains the cached name and logs at info level when the lookup fails", async () => {
+    const original = JSON.stringify({
+      id: "stored-identity-id",
+      name: "alice",
+    });
+    localStorage.setItem(REMEMBERED_KEY, original);
+    mockDpnsUsername.mockRejectedValueOnce(new Error("DPNS service down"));
     const ref = mountSession();
 
     await act(async () => {
       await ref.current.viewAsRemembered();
     });
 
-    expect(mockDpnsUsername).not.toHaveBeenCalled();
     expect(ref.current.dpnsName).toBe("alice");
+    expect(localStorage.getItem(REMEMBERED_KEY)).toBe(original);
+    expect(ref.current.activityLog[0]).toMatchObject({
+      level: "info",
+      message: "DPNS lookup failed: DPNS service down",
+    });
+  });
+
+  it("ignores a pending result when the remembered identity changes", async () => {
+    localStorage.setItem(
+      REMEMBERED_KEY,
+      JSON.stringify({ id: "stored-identity-id", name: "alice" }),
+    );
+    const lookup = Promise.withResolvers<string>();
+    mockDpnsUsername.mockReturnValueOnce(lookup.promise);
+    const ref = mountSession();
+    let browsing: Promise<void>;
+
+    await act(async () => {
+      browsing = ref.current.viewAsRemembered();
+    });
+
+    const replacement = JSON.stringify({ id: "different-id", name: "bob" });
+    localStorage.setItem(REMEMBERED_KEY, replacement);
+    await act(async () => {
+      lookup.resolve("stale.dash");
+      await browsing;
+    });
+
+    expect(ref.current.dpnsName).toBe("alice");
+    expect(localStorage.getItem(REMEMBERED_KEY)).toBe(replacement);
+  });
+
+  it("ignores a pending result when the active identity changes", async () => {
+    const original = JSON.stringify({
+      id: "stored-identity-id",
+      name: "alice",
+    });
+    localStorage.setItem(REMEMBERED_KEY, original);
+    const lookup = Promise.withResolvers<string>();
+    mockDpnsUsername.mockReturnValueOnce(lookup.promise);
+    const ref = mountSession();
+    let browsing: Promise<void>;
+
+    await act(async () => {
+      browsing = ref.current.viewAsRemembered();
+    });
+    await act(async () => {
+      await ref.current.enterReadOnly();
+      lookup.resolve("stale.dash");
+      await browsing;
+    });
+
+    expect(ref.current.identityId).toBeNull();
+    expect(ref.current.dpnsName).toBeNull();
+    expect(localStorage.getItem(REMEMBERED_KEY)).toBe(original);
   });
 
   it("viewAsRemembered resolves and persists the DPNS name when none is cached", async () => {
@@ -366,17 +448,19 @@ describe("SessionProvider", () => {
     expect(localStorage.getItem(NOTES_KEY)).toBeNull();
   });
 
-  it("logout retains the remembered identity and transitions to browsing", async () => {
+  it("logout enters browsing and revalidates the remembered name", async () => {
     mockKeyManagerCreate.mockResolvedValue({
       identityId: "logged-in-identity-id",
     });
+    mockDpnsUsername.mockResolvedValueOnce("alice.dash");
     const ref = mountSession();
 
     await act(async () => {
       await ref.current.login("test mnemonic", { rememberMe: true });
     });
-    expect(ref.current.status).toBe("authenticated");
 
+    const lookup = Promise.withResolvers<string>();
+    mockDpnsUsername.mockReturnValueOnce(lookup.promise);
     act(() => {
       ref.current.logout();
     });
@@ -384,9 +468,50 @@ describe("SessionProvider", () => {
     expect(ref.current.status).toBe("browsing");
     expect(ref.current.identityId).toBe("logged-in-identity-id");
     expect(ref.current.keyManager).toBeNull();
-    expect(
-      JSON.parse(localStorage.getItem(REMEMBERED_KEY) ?? "null"),
-    ).toMatchObject({ id: "logged-in-identity-id" });
+    expect(ref.current.dpnsName).toBe("alice");
+    expect(mockDpnsUsername).toHaveBeenCalledTimes(2);
+
+    await act(async () => {
+      lookup.resolve("bob.dash");
+    });
+
+    expect(ref.current.dpnsName).toBe("bob");
+    expect(localStorage.getItem(REMEMBERED_KEY)).toBe(
+      JSON.stringify({ id: "logged-in-identity-id", name: "bob" }),
+    );
+  });
+
+  it("ignores an older logout lookup after signing in and out again as the same identity", async () => {
+    mockKeyManagerCreate.mockResolvedValue({ identityId: "same-id" });
+    const ref = mountSession();
+    await act(async () => {
+      await ref.current.login("test mnemonic", { rememberMe: true });
+    });
+
+    const firstLogout = Promise.withResolvers<string>();
+    mockDpnsUsername.mockReturnValueOnce(firstLogout.promise);
+    act(() => {
+      ref.current.logout();
+    });
+
+    await act(async () => {
+      await ref.current.login("test mnemonic", { rememberMe: true });
+    });
+    mockDpnsUsername.mockResolvedValueOnce("current.dash");
+    await act(async () => {
+      ref.current.logout();
+    });
+    expect(ref.current.dpnsName).toBe("current");
+
+    await act(async () => {
+      firstLogout.resolve("stale.dash");
+    });
+
+    expect(ref.current.status).toBe("browsing");
+    expect(ref.current.dpnsName).toBe("current");
+    expect(localStorage.getItem(REMEMBERED_KEY)).toBe(
+      JSON.stringify({ id: "same-id", name: "current" }),
+    );
   });
 
   it("setContractId evicts the previous contract from the SDK cache when the ID changes", async () => {
@@ -496,6 +621,64 @@ describe("SessionProvider", () => {
     expect(ref.current.status).toBe("readonly");
   });
 
+  it("rejects a login that another session change superseded", async () => {
+    const create = Promise.withResolvers<{ identityId: string }>();
+    mockKeyManagerCreate.mockReturnValueOnce(create.promise);
+    const ref = mountSession();
+
+    let outcome!: Promise<unknown>;
+    act(() => {
+      outcome = ref.current.login("test mnemonic", { rememberMe: true }).then(
+        () => null,
+        (err: unknown) => err,
+      );
+    });
+    await act(async () => {
+      ref.current.enterReadOnly();
+    });
+    let err: unknown;
+    await act(async () => {
+      create.resolve({ identityId: "late-id" });
+      err = await outcome;
+    });
+
+    expect(err).toBeInstanceOf(Error);
+    expect((err as Error).message).toMatch(/cancelled/i);
+
+    expect(ref.current.status).toBe("readonly");
+    expect(ref.current.keyManager).toBeNull();
+    expect(localStorage.getItem(REMEMBERED_KEY)).toBeNull();
+  });
+
+  it("ignores a login-time name lookup after logging out", async () => {
+    mockKeyManagerCreate.mockResolvedValue({ identityId: "same-id" });
+    const ref = mountSession();
+    const firstLookup = Promise.withResolvers<string>();
+    mockDpnsUsername.mockReturnValueOnce(firstLookup.promise);
+
+    let firstLogin!: Promise<void>;
+    act(() => {
+      firstLogin = ref.current.login("test mnemonic", { rememberMe: true });
+    });
+    await vi.waitFor(() => expect(mockDpnsUsername).toHaveBeenCalledTimes(1));
+
+    mockDpnsUsername.mockResolvedValueOnce("current.dash");
+    await act(async () => {
+      ref.current.logout();
+    });
+    expect(ref.current.dpnsName).toBe("current");
+
+    await act(async () => {
+      firstLookup.resolve("stale.dash");
+      await firstLogin;
+    });
+
+    expect(ref.current.dpnsName).toBe("current");
+    expect(localStorage.getItem(REMEMBERED_KEY)).toBe(
+      JSON.stringify({ id: "same-id", name: "current" }),
+    );
+  });
+
   it("dispatches a WIF input to loginWithPrivateKey, not IdentityKeyManager", async () => {
     mockLoginWithPrivateKey.mockResolvedValue({
       identityId: "wif-identity-id",
@@ -600,6 +783,8 @@ describe("SessionProvider", () => {
     mockLoginWithPrivateKey.mockRejectedValue(
       new Error("Found identity X, but this is a transfer key."),
     );
+    const lookup = Promise.withResolvers<string>();
+    mockDpnsUsername.mockReturnValueOnce(lookup.promise);
     const ref = mountSession();
     expect(ref.current.status).toBe("browsing");
 
@@ -616,6 +801,11 @@ describe("SessionProvider", () => {
     expect(mockToastError).toHaveBeenCalledWith(
       expect.stringContaining("transfer key"),
     );
+    expect(mockDpnsUsername).toHaveBeenCalledWith("remembered-id");
+    await act(async () => {
+      lookup.resolve("bob.dash");
+    });
+    expect(ref.current.dpnsName).toBe("bob");
   });
 
   it("failed switch-identity from authenticated keeps the active session", async () => {

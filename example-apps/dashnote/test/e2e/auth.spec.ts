@@ -55,21 +55,44 @@ test("login with a mnemonic, then logout via the IdentityCard menu", async ({
   ).toBeVisible();
 });
 
-test("remember-me persists the identity hint across reloads", async ({
+test("remembered browsing rechecks the name on logout and reload", async ({
   page,
 }) => {
+  test.setTimeout(90_000);
   await loginViaModal(page, { rememberMe: true });
 
+  const remembered = await page.evaluate(() =>
+    localStorage.getItem("dashnote.lastIdentity"),
+  );
+  expect(remembered).toBeTruthy();
+  // A failed login-time lookup saves name: null, which the recheck would
+  // then overwrite, so the comparisons below need a confirmed name.
+  expect(JSON.parse(remembered!).name).toBeTruthy();
+  const stale = JSON.stringify({
+    ...JSON.parse(remembered!),
+    name: "stale-cached-name",
+  });
+  const setStaleName = () =>
+    page.evaluate((record) => {
+      localStorage.setItem("dashnote.lastIdentity", record);
+    }, stale);
+  const readRemembered = () =>
+    page.evaluate(() => localStorage.getItem("dashnote.lastIdentity"));
+
+  await setStaleName();
+  await openIdentityMenu(page);
+  await page.getByRole("menuitem", { name: /^log out$/i }).click();
+
+  const readOnly = page
+    .locator('aside[aria-label="Main navigation"]')
+    .getByText("Read-only access", { exact: true });
+  await expect(readOnly).toBeVisible();
+  await expect.poll(readRemembered, { timeout: 30_000 }).toBe(remembered);
+
+  await setStaleName();
   await page.reload();
-  // A fresh load drops the keyManager, so the remembered identity boots
-  // into "browsing" (signed-out with identity hint) rather than
-  // authenticated. The IdentityCard renders the "Read-only access"
-  // subtitle under a "Signed out" eyebrow.
-  await expect(
-    page
-      .locator('aside[aria-label="Main navigation"]')
-      .getByText("Read-only access", { exact: true }),
-  ).toBeVisible({ timeout: 30_000 });
+  await expect(readOnly).toBeVisible({ timeout: 30_000 });
+  await expect.poll(readRemembered, { timeout: 30_000 }).toBe(remembered);
 });
 
 test("forget-this-device via the Settings panel drops back to readonly", async ({

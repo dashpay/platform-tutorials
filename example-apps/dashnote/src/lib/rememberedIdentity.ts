@@ -1,7 +1,7 @@
 // Persists ONLY the identity ID and (optionally) its DPNS username for the
 // most recently logged-in user, so a returning visitor can browse their
-// notes read-only and see their name without re-querying. Never store the
-// mnemonic, derived keys, or identity index here.
+// notes read-only and see their last known name while it is rechecked. Never
+// store the mnemonic, derived keys, or identity index here.
 const STORAGE_KEY = "dashnote.lastIdentity";
 
 export interface RememberedIdentity {
