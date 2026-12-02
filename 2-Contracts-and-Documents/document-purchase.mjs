@@ -36,11 +36,9 @@ try {
   if (typeof price !== 'bigint') {
     throw new Error(`Name "${NAME_LABEL}.dash" is not currently for sale`);
   }
-  // A listing at 0 stays on sale, but a purchase at 0 failed when tried on
-  // testnet, so this tutorial only buys names with a positive price
   if (price <= 0n) {
     throw new Error(
-      `Name "${NAME_LABEL}.dash" is listed at 0; this tutorial only buys names with a positive price`,
+      `Name "${NAME_LABEL}.dash" is listed at 0; Platform can't complete a purchase at 0 yet`,
     );
   }
 
