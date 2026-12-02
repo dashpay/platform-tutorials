@@ -267,7 +267,7 @@
       wrap.appendChild(stats);
 
       if (isZeroPrice(c.price)) {
-        wrap.appendChild(makeDiv('price zero', 'Listed at 0 · not buyable yet'));
+        wrap.appendChild(makeDiv('price zero', 'Listed at 0 · not buyable'));
       } else if (hasPrice(c.price)) {
         wrap.appendChild(makeDiv('price', `For sale · ${formatPrice(c.price)}`));
       }

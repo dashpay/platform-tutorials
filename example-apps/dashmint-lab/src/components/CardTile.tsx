@@ -36,7 +36,7 @@ export interface CardTileProps {
 }
 
 const ZERO_PRICE_NOTE =
-  "Listed at 0 — Platform can't complete a purchase at 0 yet; set a price to sell it";
+  "Listed at 0 — Platform doesn't support a purchase at 0; set a price to sell it";
 
 const RARITY_RAIL_COLORS = {
   common: "var(--color-rarity-common)",
@@ -197,7 +197,7 @@ export function CardTile({
           {/* Non-owner, listed at 0: the app doesn't offer a purchase at 0 */}
           {!isOwner && zeroPrice && (
             <span
-              title="Listed at 0 — Platform can't complete a purchase at 0 yet"
+              title="Listed at 0 — Platform doesn't support a purchase at 0"
               className="text-[11px] text-ink-4"
             >
               Not buyable

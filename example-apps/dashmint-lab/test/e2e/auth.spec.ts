@@ -307,7 +307,7 @@ test.describe("Authenticated flows (auth-gated)", () => {
     await expect(dialog).toBeVisible();
     await expect(
       dialog.getByText(
-        /listed at 0 — platform can.t complete a purchase at 0 yet/i,
+        /listed at 0 — platform doesn.t support a purchase at 0/i,
       ),
     ).toBeVisible();
     await expect(

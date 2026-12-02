@@ -173,7 +173,7 @@ describe("CardTile", () => {
 
     const chip = screen.getByText("0 cr");
     expect(chip.getAttribute("title")).toMatch(
-      /Listed at 0 — Platform can't complete a purchase at 0 yet/,
+      /Listed at 0 — Platform doesn't support a purchase at 0/,
     );
     expect(screen.queryByRole("button", { name: "Sell" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Edit price" })).toBeNull();

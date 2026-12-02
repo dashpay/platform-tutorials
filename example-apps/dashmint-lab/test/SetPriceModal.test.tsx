@@ -180,7 +180,7 @@ describe("SetPriceModal", () => {
     expect(screen.queryByText(/currently listed at/i)).toBeNull();
     expect(
       screen.getByText(
-        /Listed at 0 — Platform can’t complete a purchase at 0 yet; set a price to sell it\./,
+        /Listed at 0 — Platform doesn’t support a purchase at 0; set a price to sell it\./,
       ),
     ).toBeTruthy();
     expect(

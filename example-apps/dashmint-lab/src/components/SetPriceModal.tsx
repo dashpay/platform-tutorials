@@ -102,7 +102,7 @@ export function SetPriceModal({ card, onClose, onPriced }: SetPriceModalProps) {
             )}
             {zeroPrice && (
               <div className="mb-3 text-[12px] text-danger">
-                Listed at 0 — Platform can&rsquo;t complete a purchase at 0 yet;
+                Listed at 0 — Platform doesn&rsquo;t support a purchase at 0;
                 set a price to sell it.
               </div>
             )}

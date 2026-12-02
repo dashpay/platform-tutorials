@@ -38,7 +38,7 @@ try {
   }
   if (price <= 0n) {
     throw new Error(
-      `Name "${NAME_LABEL}.dash" is listed at 0; Platform can't complete a purchase at 0 yet`,
+      `Name "${NAME_LABEL}.dash" is listed at 0; Platform doesn't support a purchase at 0`,
     );
   }
 
