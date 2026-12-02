@@ -8,10 +8,13 @@ import {
   DASHMINT_TOKEN_PLURAL,
 } from "../dash/dashMintToken";
 import { errorMessage } from "../dash/logger";
-import { normalizeDpnsName } from "../dash/resolveRecipient";
+import { normalizeDpnsName, recheckDpnsName } from "../dash/resolveRecipient";
 import { transferDashMintTokens } from "../dash/transferDashMintTokens";
 import { useDpnsName } from "../hooks/useDpnsName";
-import { useResolvedRecipient } from "../hooks/useResolvedRecipient";
+import {
+  useResolvedRecipient,
+  type ResolvedRecipient,
+} from "../hooks/useResolvedRecipient";
 import { truncateId } from "../lib/format";
 import { useSession } from "../session/useSession";
 import { IdentityLink } from "./IdentityLink";
@@ -36,6 +39,9 @@ export function TokenTransferScreen({
   const [amountInput, setAmountInput] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [result, setResult] = useState<OperationResult | null>(null);
+  // Set when the name moved to another identity since it was first resolved;
+  // the next press sends to this ID instead.
+  const [newRecipientId, setNewRecipientId] = useState<string | null>(null);
 
   const scope = {
     contractId,
@@ -53,18 +59,22 @@ export function TokenTransferScreen({
     setAmountInput("");
     setResult(null);
     setSubmitting(false);
+    setNewRecipientId(null);
   }
 
   const trimmedRecipient = recipient.trim();
   const recipientMode: RecipientMode = trimmedRecipient
     ? classifyRecipientInput(trimmedRecipient)
     : "invalid";
-  const resolved = useResolvedRecipient(
+  const lookup = useResolvedRecipient(
     session.sdk,
     recipientMode === "name" || recipientMode === "ambiguous"
       ? trimmedRecipient
       : null,
   );
+  const resolved: ResolvedRecipient = newRecipientId
+    ? { status: "resolved", identityId: newRecipientId }
+    : lookup;
   const idForReverse =
     recipientMode === "ambiguous" && resolved.status === "not-found"
       ? trimmedRecipient
@@ -105,6 +115,19 @@ export function TokenTransferScreen({
     setSubmitting(true);
     setResult(null);
     try {
+      // A DPNS name can move to another identity after it was looked up, so
+      // check it again and send nothing until the user sees the new ID.
+      if (resolvedId) {
+        const currentId = await recheckDpnsName(session.sdk, trimmedRecipient);
+        if (currentId !== resolvedId) {
+          setNewRecipientId(currentId);
+          setResult({
+            kind: "error",
+            message: `${normalizeDpnsName(trimmedRecipient)} now points to a different identity. Nothing was sent.`,
+          });
+          return;
+        }
+      }
       await transferDashMintTokens({
         sdk: session.sdk,
         keyManager: session.keyManager,
@@ -118,6 +141,7 @@ export function TokenTransferScreen({
         message: `${DASHMINT_TOKEN_NAME} tokens transferred successfully.`,
       });
       setRecipient("");
+      setNewRecipientId(null);
       setAmountInput("");
       onTransferred?.();
     } catch (err) {
@@ -185,6 +209,7 @@ export function TokenTransferScreen({
             value={recipient}
             onChange={(e) => {
               setRecipient(e.target.value);
+              setNewRecipientId(null);
               if (result) setResult(null);
             }}
             placeholder="alice.dash or identity ID"
@@ -220,13 +245,18 @@ export function TokenTransferScreen({
             disabled={submitting || result?.kind === "success" || !canSubmit}
             className="flex-1 rounded-md bg-accent px-4 py-2 text-[13px] font-semibold text-bg transition hover:bg-accent-dim disabled:cursor-not-allowed disabled:bg-surface-2 disabled:text-ink-4"
           >
-            {submitting ? "Transferring..." : "Transfer"}
+            {submitting
+              ? "Transferring..."
+              : newRecipientId
+                ? "Send to new identity"
+                : "Transfer"}
           </button>
           <button
             type="button"
             disabled={submitting}
             onClick={() => {
               setRecipient("");
+              setNewRecipientId(null);
               setAmountInput("");
               setResult(null);
             }}

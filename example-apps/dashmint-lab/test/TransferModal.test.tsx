@@ -7,7 +7,7 @@ import {
   render,
   screen,
 } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { TransferModal } from "../src/components/TransferModal";
 import type { Card } from "../src/dash/queries";
@@ -19,11 +19,13 @@ const {
   mockTransferCard,
   mockUseDpnsName,
   mockUseResolvedRecipient,
+  mockRecheckDpnsName,
 } = vi.hoisted(() => ({
   mockUseSession: vi.fn(),
   mockTransferCard: vi.fn(),
   mockUseDpnsName: vi.fn(),
   mockUseResolvedRecipient: vi.fn(),
+  mockRecheckDpnsName: vi.fn(),
 }));
 
 vi.mock("../src/session/useSession", () => ({
@@ -40,6 +42,11 @@ vi.mock("../src/hooks/useDpnsName", () => ({
 
 vi.mock("../src/hooks/useResolvedRecipient", () => ({
   useResolvedRecipient: mockUseResolvedRecipient,
+}));
+
+vi.mock("../src/dash/resolveRecipient", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../src/dash/resolveRecipient")>()),
+  recheckDpnsName: mockRecheckDpnsName,
 }));
 
 const card: Card = {
@@ -62,6 +69,7 @@ const sessionValue = {
 // An identity ID that includes `0`/`O`/`I`/`l`-free characters so it
 // classifies as "ambiguous" (not forced into "name" by the classifier).
 const SAMPLE_ID = "5LmvdJbGAtnk2Z3y5bwa2YcX9hk5GhVePtkT21a2mxAn";
+const OTHER_ID = "GgZekwh38XcWQTyWWWvmw6CEYFnLU7yiZFPWZEjqKHit";
 
 const idle: ResolvedRecipient = { status: "idle" };
 function resolved(identityId: string): ResolvedRecipient {
@@ -88,6 +96,10 @@ async function settle() {
     await flushPromises();
   });
 }
+
+beforeEach(() => {
+  mockRecheckDpnsName.mockResolvedValue(SAMPLE_ID);
+});
 
 afterEach(() => {
   cleanup();
@@ -148,6 +160,7 @@ describe("TransferModal", () => {
       recipientId: SAMPLE_ID,
       log: sessionValue.log,
     });
+    expect(mockRecheckDpnsName).not.toHaveBeenCalled();
 
     await settle();
     expect(screen.getByRole("status").textContent).toContain(
@@ -200,7 +213,7 @@ describe("TransferModal", () => {
     expect(screen.getByText(/Transferring/).textContent).toContain("…");
   });
 
-  it("resolves a DPNS name, submits the resolved ID, and shows the summary", () => {
+  it("resolves a DPNS name, submits the resolved ID, and shows the summary", async () => {
     mockUseSession.mockReturnValue(sessionValue);
     mockUseDpnsName.mockReturnValue(null);
     mockUseResolvedRecipient.mockReturnValue(resolved(SAMPLE_ID));
@@ -225,10 +238,109 @@ describe("TransferModal", () => {
     );
     expect(explorerLinks[0].getAttribute("target")).toBe("_blank");
 
-    fireEvent.click(screen.getByRole("button", { name: "Transfer" }));
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Transfer" }));
+    });
 
+    expect(mockRecheckDpnsName).toHaveBeenCalledWith(
+      sessionValue.sdk,
+      "Alice.dash",
+    );
     expect(mockTransferCard).toHaveBeenCalledWith(
       expect.objectContaining({ recipientId: SAMPLE_ID }),
+    );
+  });
+
+  it("sends nothing until the user confirms a name that moved to another identity", async () => {
+    mockUseSession.mockReturnValue(sessionValue);
+    mockUseDpnsName.mockReturnValue(null);
+    mockUseResolvedRecipient.mockReturnValue(resolved(SAMPLE_ID));
+    mockRecheckDpnsName.mockResolvedValue(OTHER_ID);
+    mockTransferCard.mockResolvedValueOnce(undefined);
+
+    render(<TransferModal card={card} onClose={vi.fn()} />);
+
+    fireEvent.change(screen.getByPlaceholderText("alice.dash or identity ID"), {
+      target: { value: "alice.dash" },
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Transfer" }));
+    });
+
+    expect(mockTransferCard).not.toHaveBeenCalled();
+    expect(screen.getByRole("alert").textContent).toContain(
+      "alice.dash now points to a different identity. Nothing was sent.",
+    );
+    expect(screen.getByText(/Transferring/).innerHTML).toContain(OTHER_ID);
+
+    await act(async () => {
+      fireEvent.click(
+        screen.getByRole("button", { name: "Send to new identity" }),
+      );
+    });
+
+    expect(mockTransferCard).toHaveBeenCalledTimes(1);
+    expect(mockTransferCard).toHaveBeenCalledWith(
+      expect.objectContaining({ recipientId: OTHER_ID }),
+    );
+  });
+
+  it("drops a pending new identity when the recipient is edited or another card opens", async () => {
+    mockUseSession.mockReturnValue(sessionValue);
+    mockUseDpnsName.mockReturnValue(null);
+    mockUseResolvedRecipient.mockReturnValue(resolved(SAMPLE_ID));
+    mockRecheckDpnsName.mockResolvedValue(OTHER_ID);
+
+    const view = render(<TransferModal card={card} onClose={vi.fn()} />);
+
+    async function reachConfirmation() {
+      fireEvent.change(
+        screen.getByPlaceholderText("alice.dash or identity ID"),
+        { target: { value: "alice.dash" } },
+      );
+      await act(async () => {
+        fireEvent.click(screen.getByRole("button", { name: "Transfer" }));
+      });
+      expect(
+        screen.getByRole("button", { name: "Send to new identity" }),
+      ).toBeTruthy();
+    }
+
+    await reachConfirmation();
+    fireEvent.change(screen.getByPlaceholderText("alice.dash or identity ID"), {
+      target: { value: "alice" },
+    });
+    expect(screen.getByRole("button", { name: "Transfer" })).toBeTruthy();
+    expect(screen.getByText(/Transferring/).innerHTML).toContain(SAMPLE_ID);
+
+    await reachConfirmation();
+    view.rerender(
+      <TransferModal card={{ ...card, id: "card-2" }} onClose={vi.fn()} />,
+    );
+    expect(screen.getByRole("button", { name: "Transfer" })).toBeTruthy();
+    expect(mockTransferCard).not.toHaveBeenCalled();
+  });
+
+  it("sends nothing when the name is no longer registered", async () => {
+    mockUseSession.mockReturnValue(sessionValue);
+    mockUseDpnsName.mockReturnValue(null);
+    mockUseResolvedRecipient.mockReturnValue(resolved(SAMPLE_ID));
+    mockRecheckDpnsName.mockRejectedValue(
+      new Error("alice.dash is no longer registered. Nothing was sent."),
+    );
+
+    render(<TransferModal card={card} onClose={vi.fn()} />);
+
+    fireEvent.change(screen.getByPlaceholderText("alice.dash or identity ID"), {
+      target: { value: "alice.dash" },
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Transfer" }));
+    });
+
+    expect(mockTransferCard).not.toHaveBeenCalled();
+    expect(screen.getByRole("alert").textContent).toContain(
+      "alice.dash is no longer registered. Nothing was sent.",
     );
   });
 

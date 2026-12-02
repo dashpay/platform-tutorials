@@ -444,4 +444,60 @@ test.describe("Authenticated flows (auth-gated)", () => {
     await dialog.getByRole("button", { name: /^Cancel$/ }).click();
     await expect(dialog).toBeHidden();
   });
+
+  // ─── Token transfer: recipient name is looked up again before sending ─────
+
+  // Sends nothing: the recipient is our own name, so after the DPNS lookup
+  // the self-transfer guard stops the transfer before signing. That guard
+  // makes no network calls, so a getDocuments request after the click can
+  // only be the lookup.
+  test("Token transfer rechecks a DPNS recipient before sending", async ({
+    page,
+  }) => {
+    await loginViaModal(page);
+
+    const handle = page
+      .locator("aside")
+      .getByText(/^@[\w-]+/)
+      .first();
+    await expect(handle).toBeVisible();
+    const myName = (await handle.textContent())?.replace(/^@/, "").trim();
+    if (!myName) {
+      test.skip(true, "Signed-in identity has no DPNS name.");
+    }
+
+    await page
+      .getByRole("navigation")
+      .getByRole("button", { name: /tokens/i })
+      .click();
+    const balance = page
+      .getByText(/your dashmint balance/i)
+      .locator("xpath=following-sibling::div[1]");
+    // Shows "Unavailable" until the lookup returns, so wait for a number.
+    await expect(balance).toHaveText(/^\d+$/);
+    if ((await balance.textContent())?.trim() === "0") {
+      test.skip(true, "Signed-in identity holds no DashMint tokens.");
+    }
+
+    await page.getByLabel("Amount").fill("1");
+    await page
+      .getByPlaceholder("alice.dash or identity ID")
+      .fill(`${myName}.dash`);
+    await expect(page.getByText(/^Resolved/)).toBeVisible();
+
+    const lookup = page.waitForRequest(
+      (req) => req.url().endsWith("/getDocuments"),
+      { timeout: 30_000 },
+    );
+    await page.getByRole("button", { name: /^Transfer$/ }).click();
+    await lookup;
+
+    // The name still points to us, so no confirmation is asked for.
+    await expect(page.getByRole("alert")).toHaveText(
+      "Cannot transfer tokens to yourself.",
+    );
+    await expect(
+      page.getByRole("button", { name: /^Transfer$/ }),
+    ).toBeVisible();
+  });
 });

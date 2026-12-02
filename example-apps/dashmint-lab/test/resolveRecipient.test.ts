@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import {
   normalizeDpnsName,
+  recheckDpnsName,
   resolveDpnsName,
 } from "../src/dash/resolveRecipient";
 import type { DashSdk } from "../src/dash/types";
@@ -65,5 +66,21 @@ describe("resolveDpnsName", () => {
       throw new Error("network down");
     });
     await expect(resolveDpnsName(sdk, "alice")).rejects.toThrow("network down");
+  });
+});
+
+describe("recheckDpnsName", () => {
+  it("returns the identity the name points to now", async () => {
+    const sdk = sdkWith(async () => "identity-id-new");
+    await expect(recheckDpnsName(sdk, "Alice")).resolves.toBe(
+      "identity-id-new",
+    );
+  });
+
+  it("throws when the name is no longer registered", async () => {
+    const sdk = sdkWith(async () => null);
+    await expect(recheckDpnsName(sdk, "Alice")).rejects.toThrow(
+      "alice.dash is no longer registered. Nothing was sent.",
+    );
   });
 });

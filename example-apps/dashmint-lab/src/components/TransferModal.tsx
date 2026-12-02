@@ -5,12 +5,15 @@ import type { Card } from "../dash/queries";
 import { useSession } from "../session/useSession";
 import { truncateId } from "../lib/format";
 import { useDpnsName } from "../hooks/useDpnsName";
-import { useResolvedRecipient } from "../hooks/useResolvedRecipient";
+import {
+  useResolvedRecipient,
+  type ResolvedRecipient,
+} from "../hooks/useResolvedRecipient";
 import {
   classifyRecipientInput,
   type RecipientMode,
 } from "../dash/classifyRecipientInput";
-import { normalizeDpnsName } from "../dash/resolveRecipient";
+import { normalizeDpnsName, recheckDpnsName } from "../dash/resolveRecipient";
 import { Modal } from "./Modal";
 import { CardSummary } from "./CardSummary";
 import { IdentityLink } from "./IdentityLink";
@@ -36,6 +39,9 @@ export function TransferModal({
   const [recipient, setRecipient] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [result, setResult] = useState<OperationResult | null>(null);
+  // Set when the name moved to another identity since it was first resolved;
+  // the next press sends to this ID instead.
+  const [newRecipientId, setNewRecipientId] = useState<string | null>(null);
 
   const [prevCard, setPrevCard] = useState(card);
   if (card !== prevCard) {
@@ -43,6 +49,7 @@ export function TransferModal({
     if (card) {
       setRecipient("");
       setResult(null);
+      setNewRecipientId(null);
     }
   }
 
@@ -52,10 +59,13 @@ export function TransferModal({
     : "invalid";
 
   // Forward lookup (name → id): active for name/ambiguous inputs.
-  const resolved = useResolvedRecipient(
+  const lookup = useResolvedRecipient(
     session.sdk,
     mode === "name" || mode === "ambiguous" ? trimmedRecipient : null,
   );
+  const resolved: ResolvedRecipient = newRecipientId
+    ? { status: "resolved", identityId: newRecipientId }
+    : lookup;
 
   // Reverse lookup (id → name): active for ambiguous inputs whose name lookup
   // didn't resolve (input was probably a raw ID) so we still show the helpful
@@ -92,6 +102,19 @@ export function TransferModal({
     setSubmitting(true);
     setResult(null);
     try {
+      // A DPNS name can move to another identity after it was looked up, so
+      // check it again and send nothing until the user sees the new ID.
+      if (resolvedId) {
+        const currentId = await recheckDpnsName(session.sdk, trimmedRecipient);
+        if (currentId !== resolvedId) {
+          setNewRecipientId(currentId);
+          setResult({
+            kind: "error",
+            message: `${normalizeDpnsName(trimmedRecipient)} now points to a different identity. Nothing was sent.`,
+          });
+          return;
+        }
+      }
       await transferCard({
         sdk: session.sdk,
         keyManager: session.keyManager,
@@ -127,6 +150,7 @@ export function TransferModal({
                 value={recipient}
                 onChange={(e) => {
                   setRecipient(e.target.value);
+                  setNewRecipientId(null);
                   if (result) setResult(null);
                 }}
                 placeholder="alice.dash or identity ID"
@@ -163,7 +187,11 @@ export function TransferModal({
                 }
                 className="flex-1 rounded-md bg-accent px-4 py-2 text-[13px] font-semibold text-bg transition hover:bg-accent-dim disabled:cursor-not-allowed disabled:bg-surface-2 disabled:text-ink-4"
               >
-                {submitting ? "Transferring…" : "Transfer"}
+                {submitting
+                  ? "Transferring…"
+                  : newRecipientId
+                    ? "Send to new identity"
+                    : "Transfer"}
               </button>
               <button
                 type="button"
