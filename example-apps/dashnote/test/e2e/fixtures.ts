@@ -299,6 +299,15 @@ export async function createNoteViaEditor(
   await waitForSaveComplete(page);
 }
 
+// A delete that is still in flight keeps its dialog open, which blocks clicks
+// on the page behind it and disables the Delete triggers.
+async function waitForDeleteToSettle(page: Page) {
+  await expect(page.getByRole("button", { name: /deleting…/i })).toHaveCount(
+    0,
+    { timeout: 60_000 },
+  );
+}
+
 /**
  * Delete a note by title via the UI. Selects the note in the list, hits
  * Delete, and confirms in the DeleteNoteModal. With `ifListed`, returns
@@ -310,12 +319,7 @@ export async function deleteNoteByTitle(
   { ifListed = false }: { ifListed?: boolean } = {},
 ) {
   extendTestTimeout(150_000);
-  // A delete that is still in flight keeps its dialog open and disables the
-  // Delete triggers.
-  await expect(page.getByRole("button", { name: /deleting…/i })).toHaveCount(
-    0,
-    { timeout: 60_000 },
-  );
+  await waitForDeleteToSettle(page);
   // On mobile the list is hidden when a note is selected; surface it
   // first so the target button is clickable.
   await returnToList(page);
@@ -362,7 +366,8 @@ export async function deleteNoteByTitle(
  * and read the canonical title from the editor's Title input.
  */
 export async function cleanupE2eNotes(page: Page) {
-  extendTestTimeout(60_000);
+  extendTestTimeout(120_000);
+  await waitForDeleteToSettle(page);
   let safety = 20;
   while (safety > 0) {
     safety -= 1;

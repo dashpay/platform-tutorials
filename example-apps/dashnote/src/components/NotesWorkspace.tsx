@@ -661,6 +661,9 @@ export function NotesWorkspace({
       saveCachedNotes(identityId, contractId, NETWORK, remaining);
     }
     if (selectedIdRef.current === noteId) {
+      // A detail read still in flight must not put the note back.
+      loadTokenRef.current += 1;
+      setDetailLoading(false);
       setSelectedId(null);
       setSelectedNote(null);
       setTitle("");

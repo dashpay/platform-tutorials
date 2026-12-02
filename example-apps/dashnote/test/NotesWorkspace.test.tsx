@@ -1409,6 +1409,48 @@ describe("NotesWorkspace", () => {
       });
     });
 
+    it("does not let a late detail read bring back a note that only looked deleted", async () => {
+      mockUseSession.mockReturnValue(makeSession());
+      let resolveDetail: (note: typeof noteA) => void = () => {};
+      mockGetNote
+        .mockReturnValueOnce(
+          new Promise((resolve) => {
+            resolveDetail = resolve;
+          }),
+        )
+        .mockResolvedValue(null);
+      mockListMyNotes
+        .mockResolvedValueOnce([noteA, noteB])
+        .mockReturnValue(new Promise(() => {}));
+      mockDeleteNote.mockRejectedValue(new Error("unconfirmed"));
+
+      render(<NotesWorkspace onOpenLogin={vi.fn()} onOpenSettings={vi.fn()} />);
+
+      await waitFor(() => {
+        expect(mockGetNote).toHaveBeenCalledWith(
+          expect.objectContaining({ noteId: "note-a" }),
+        );
+      });
+      await waitFor(() => {
+        expect(
+          screen
+            .getByRole("button", { name: /^delete$/i })
+            .hasAttribute("disabled"),
+        ).toBe(false);
+      });
+
+      fireEvent.click(screen.getByRole("button", { name: /^delete$/i }));
+      confirmInDialog();
+
+      await waitFor(() => {
+        expect(screen.queryAllByText("Alpha note")).toHaveLength(0);
+      });
+      await act(async () => resolveDetail(noteA));
+
+      expect(screen.queryAllByText("Alpha note")).toHaveLength(0);
+      expect(cachedIds()).toEqual(["note-b"]);
+    });
+
     it("does not let a late detail read or a stale list bring a deleted note back", async () => {
       mockUseSession.mockReturnValue(makeSession());
       let resolveDetail: (note: typeof noteA) => void = () => {};
