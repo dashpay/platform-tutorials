@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -1154,6 +1155,344 @@ describe("NotesWorkspace", () => {
       });
       expect(screen.getAllByText(/cached only/i).length).toBeGreaterThan(0);
       expect(screen.getByText(/1 note/i)).toBeTruthy();
+    });
+  });
+
+  describe("delete flow", () => {
+    const noteA = {
+      id: "note-a",
+      ownerId: "identity-1",
+      title: "Alpha note",
+      message: "First body",
+      createdAt: 1000,
+      updatedAt: 3000,
+      revision: 1,
+    };
+    const noteB = {
+      id: "note-b",
+      ownerId: "identity-1",
+      title: "Beta note",
+      message: "Second body",
+      createdAt: 1000,
+      updatedAt: 2000,
+      revision: 1,
+    };
+
+    function cachedIds(): string[] {
+      const raw = localStorage.getItem(
+        "dashnote.notes.identity-1.contract-1.testnet",
+      );
+      if (!raw) return [];
+      return (JSON.parse(raw).notes as { id: string }[]).map((n) => n.id);
+    }
+
+    function openRowDelete(title: RegExp) {
+      fireEvent.click(screen.getByRole("button", { name: title }));
+      const sheet = screen.getByRole("dialog", { name: /note actions/i });
+      fireEvent.click(within(sheet).getByRole("button", { name: /^delete$/i }));
+    }
+
+    function confirmInDialog() {
+      const dialog = screen.getByRole("dialog", { name: /delete note/i });
+      fireEvent.click(
+        within(dialog).getByRole("button", { name: /^delete$/i }),
+      );
+    }
+
+    describe("mobile", () => {
+      beforeEach(() => {
+        stubMatchMedia(false);
+      });
+
+      it("clears Deleting… and drops the row once the delete lands, even if the reload never settles", async () => {
+        mockUseSession.mockReturnValue(makeSession());
+        mockListMyNotes
+          .mockResolvedValueOnce([noteA, noteB])
+          .mockReturnValue(new Promise(() => {}));
+        mockDeleteNote.mockResolvedValue(undefined);
+
+        render(
+          <NotesWorkspace onOpenLogin={vi.fn()} onOpenSettings={vi.fn()} />,
+        );
+        await screen.findByText("Alpha note");
+
+        openRowDelete(/actions for alpha note/i);
+        confirmInDialog();
+
+        await waitFor(() => {
+          expect(
+            screen.queryByRole("dialog", { name: /delete note/i }),
+          ).toBeNull();
+        });
+        expect(screen.queryByText("Alpha note")).toBeNull();
+        expect(cachedIds()).toEqual(["note-b"]);
+
+        // A second delete must open a fresh dialog, not inherit "Deleting…".
+        openRowDelete(/actions for beta note/i);
+        const dialog = screen.getByRole("dialog", { name: /delete note/i });
+        const confirm = within(dialog).getByRole("button", {
+          name: /^delete$/i,
+        });
+        expect(confirm.hasAttribute("disabled")).toBe(false);
+      });
+
+      it("shows a failed delete inside the dialog when the note still exists", async () => {
+        mockUseSession.mockReturnValue(makeSession());
+        mockListMyNotes.mockResolvedValue([noteA]);
+        mockDeleteNote.mockRejectedValue(new Error("Broadcast rejected"));
+        mockGetNote.mockResolvedValue(noteA);
+
+        render(
+          <NotesWorkspace onOpenLogin={vi.fn()} onOpenSettings={vi.fn()} />,
+        );
+        await screen.findByText("Alpha note");
+
+        openRowDelete(/actions for alpha note/i);
+        confirmInDialog();
+
+        const dialog = screen.getByRole("dialog", { name: /delete note/i });
+        await waitFor(() => {
+          expect(within(dialog).getByText(/broadcast rejected/i)).toBeTruthy();
+        });
+        expect(mockGetNote).toHaveBeenCalledWith(
+          expect.objectContaining({ noteId: "note-a" }),
+        );
+        expect(
+          within(dialog)
+            .getByRole("button", { name: /^delete$/i })
+            .hasAttribute("disabled"),
+        ).toBe(false);
+        expect(screen.getByText("Alpha note")).toBeTruthy();
+      });
+
+      it("treats a failed delete of a note that is already gone as deleted", async () => {
+        mockUseSession.mockReturnValue(makeSession());
+        mockListMyNotes
+          .mockResolvedValueOnce([noteA, noteB])
+          .mockReturnValue(new Promise(() => {}));
+        mockDeleteNote.mockRejectedValue(new Error("unconfirmed"));
+        mockGetNote.mockResolvedValue(null);
+
+        render(
+          <NotesWorkspace onOpenLogin={vi.fn()} onOpenSettings={vi.fn()} />,
+        );
+        await screen.findByText("Alpha note");
+
+        openRowDelete(/actions for alpha note/i);
+        confirmInDialog();
+
+        await waitFor(() => {
+          expect(
+            screen.queryByRole("dialog", { name: /delete note/i }),
+          ).toBeNull();
+        });
+        expect(screen.queryByText("Alpha note")).toBeNull();
+        expect(screen.queryByText(/unconfirmed/i)).toBeNull();
+        expect(cachedIds()).toEqual(["note-b"]);
+      });
+
+      it("lets a later list bring back a note that only looked deleted", async () => {
+        mockUseSession.mockReturnValue(makeSession());
+        // The fallback read and the first reload come from a node that is
+        // still behind the note's create; the next reload has caught up.
+        mockListMyNotes
+          .mockResolvedValueOnce([noteA, noteB])
+          .mockResolvedValueOnce([noteB])
+          .mockResolvedValue([noteA, noteB]);
+        mockDeleteNote.mockRejectedValue(new Error("Broadcast rejected"));
+        mockGetNote.mockResolvedValue(null);
+
+        render(
+          <NotesWorkspace onOpenLogin={vi.fn()} onOpenSettings={vi.fn()} />,
+        );
+        await screen.findByText("Alpha note");
+
+        openRowDelete(/actions for alpha note/i);
+        confirmInDialog();
+        await waitFor(() => {
+          expect(mockListMyNotes).toHaveBeenCalledTimes(2);
+        });
+        expect(screen.queryByText("Alpha note")).toBeNull();
+
+        Object.defineProperty(document, "visibilityState", {
+          configurable: true,
+          get: () => "visible",
+        });
+        Object.defineProperty(document, "hidden", {
+          configurable: true,
+          get: () => false,
+        });
+        vi.spyOn(Date, "now").mockReturnValue(Date.now() + 60_000);
+        document.dispatchEvent(new Event("visibilitychange"));
+        expect(await screen.findByText("Alpha note")).toBeTruthy();
+        expect(cachedIds()).toEqual(["note-a", "note-b"]);
+      });
+
+      it("does not touch another identity's notes when a delete lands after switching", async () => {
+        mockUseSession.mockReturnValue(makeSession());
+        const otherNote = { ...noteB, id: "note-x", ownerId: "identity-2" };
+        mockListMyNotes
+          .mockResolvedValueOnce([noteA, noteB])
+          .mockResolvedValue([otherNote]);
+        let finishDelete: () => void = () => {};
+        mockDeleteNote.mockReturnValue(
+          new Promise<void>((resolve) => {
+            finishDelete = resolve;
+          }),
+        );
+
+        const { rerender } = render(
+          <NotesWorkspace onOpenLogin={vi.fn()} onOpenSettings={vi.fn()} />,
+        );
+        await screen.findByText("Alpha note");
+        openRowDelete(/actions for alpha note/i);
+        confirmInDialog();
+        await waitFor(() => expect(mockDeleteNote).toHaveBeenCalledTimes(1));
+
+        mockUseSession.mockReturnValue(
+          makeSession({ identityId: "identity-2" }),
+        );
+        rerender(
+          <NotesWorkspace onOpenLogin={vi.fn()} onOpenSettings={vi.fn()} />,
+        );
+        await screen.findByText("Beta note");
+        const listCalls = mockListMyNotes.mock.calls.length;
+
+        await act(async () => finishDelete());
+
+        expect(mockListMyNotes).toHaveBeenCalledTimes(listCalls);
+        expect(screen.getByText("Beta note")).toBeTruthy();
+        expect(cachedIds()).toEqual(["note-a", "note-b"]);
+      });
+
+      it("keeps the dialog locked while a delete never settles", async () => {
+        mockUseSession.mockReturnValue(makeSession());
+        mockListMyNotes.mockResolvedValue([noteA, noteB]);
+        mockDeleteNote.mockReturnValue(new Promise(() => {}));
+
+        render(
+          <NotesWorkspace onOpenLogin={vi.fn()} onOpenSettings={vi.fn()} />,
+        );
+        await screen.findByText("Alpha note");
+
+        openRowDelete(/actions for alpha note/i);
+        confirmInDialog();
+
+        const dialog = screen.getByRole("dialog", { name: /delete note/i });
+        await waitFor(() => {
+          expect(
+            within(dialog)
+              .getByRole("button", { name: /deleting…/i })
+              .hasAttribute("disabled"),
+          ).toBe(true);
+        });
+        expect(
+          within(dialog)
+            .getByRole("button", { name: /cancel/i })
+            .hasAttribute("disabled"),
+        ).toBe(true);
+        fireEvent.keyDown(window, { key: "Escape" });
+        expect(screen.getByRole("dialog", { name: /delete note/i })).toBe(
+          dialog,
+        );
+
+        // Another row can't retarget the in-flight dialog.
+        fireEvent.click(
+          screen.getByRole("button", { name: /actions for beta note/i }),
+        );
+        const sheet = screen.getByRole("dialog", { name: /note actions/i });
+        fireEvent.click(
+          within(sheet).getByRole("button", { name: /^delete$/i }),
+        );
+        expect(within(dialog).getByText(/alpha note/i)).toBeTruthy();
+        expect(mockDeleteNote).toHaveBeenCalledTimes(1);
+      });
+    });
+
+    it("does not let a late detail read bring back a note that only looked deleted", async () => {
+      mockUseSession.mockReturnValue(makeSession());
+      let resolveDetail: (note: typeof noteA) => void = () => {};
+      mockGetNote
+        .mockReturnValueOnce(
+          new Promise((resolve) => {
+            resolveDetail = resolve;
+          }),
+        )
+        .mockResolvedValue(null);
+      mockListMyNotes
+        .mockResolvedValueOnce([noteA, noteB])
+        .mockReturnValue(new Promise(() => {}));
+      mockDeleteNote.mockRejectedValue(new Error("unconfirmed"));
+
+      render(<NotesWorkspace onOpenLogin={vi.fn()} onOpenSettings={vi.fn()} />);
+
+      await waitFor(() => {
+        expect(mockGetNote).toHaveBeenCalledWith(
+          expect.objectContaining({ noteId: "note-a" }),
+        );
+      });
+      await waitFor(() => {
+        expect(
+          screen
+            .getByRole("button", { name: /^delete$/i })
+            .hasAttribute("disabled"),
+        ).toBe(false);
+      });
+
+      fireEvent.click(screen.getByRole("button", { name: /^delete$/i }));
+      confirmInDialog();
+
+      await waitFor(() => {
+        expect(screen.queryAllByText("Alpha note")).toHaveLength(0);
+      });
+      await act(async () => resolveDetail(noteA));
+
+      expect(screen.queryAllByText("Alpha note")).toHaveLength(0);
+      expect(cachedIds()).toEqual(["note-b"]);
+    });
+
+    it("does not let a late detail read or a stale list bring a deleted note back", async () => {
+      mockUseSession.mockReturnValue(makeSession());
+      let resolveDetail: (note: typeof noteA) => void = () => {};
+      mockGetNote.mockReturnValueOnce(
+        new Promise((resolve) => {
+          resolveDetail = resolve;
+        }),
+      );
+      // The post-delete reload hits a node that hasn't seen the delete yet.
+      mockListMyNotes
+        .mockResolvedValueOnce([noteA, noteB])
+        .mockResolvedValue([noteA, noteB]);
+      mockDeleteNote.mockResolvedValue(undefined);
+
+      render(<NotesWorkspace onOpenLogin={vi.fn()} onOpenSettings={vi.fn()} />);
+
+      await waitFor(() => {
+        expect(mockGetNote).toHaveBeenCalledWith(
+          expect.objectContaining({ noteId: "note-a" }),
+        );
+      });
+      await waitFor(() => {
+        expect(
+          screen
+            .getByRole("button", { name: /^delete$/i })
+            .hasAttribute("disabled"),
+        ).toBe(false);
+      });
+
+      fireEvent.click(screen.getByRole("button", { name: /^delete$/i }));
+      confirmInDialog();
+
+      await waitFor(() => {
+        expect(mockListMyNotes).toHaveBeenCalledTimes(2);
+      });
+      resolveDetail(noteA);
+
+      await waitFor(() => {
+        expect(screen.queryAllByText("Alpha note")).toHaveLength(0);
+      });
+      expect(screen.getAllByText("Beta note").length).toBeGreaterThan(0);
+      expect(cachedIds()).toEqual(["note-b"]);
     });
   });
 });

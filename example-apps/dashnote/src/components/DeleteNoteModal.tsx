@@ -1,9 +1,11 @@
 import { Modal } from "./Modal";
+import { OperationResultNotice } from "./OperationResultNotice";
 
 export interface DeleteNoteModalProps {
   open: boolean;
   noteTitle: string;
   deleting: boolean;
+  error?: string | null;
   onCancel: () => void;
   onConfirm: () => void;
 }
@@ -12,6 +14,7 @@ export function DeleteNoteModal({
   open,
   noteTitle,
   deleting,
+  error,
   onCancel,
   onConfirm,
 }: DeleteNoteModalProps) {
@@ -50,6 +53,13 @@ export function DeleteNoteModal({
         Permanently delete {subject} from Dash Platform? This can&apos;t be
         undone.
       </p>
+      {error && (
+        <div className="mt-3">
+          <OperationResultNotice tone="error" title="Delete failed">
+            {error}
+          </OperationResultNotice>
+        </div>
+      )}
     </Modal>
   );
 }

@@ -260,9 +260,26 @@ export async function waitForSaveComplete(page: Page) {
 }
 
 async function waitForToastsToClear(page: Page) {
+  // Sonner pauses its auto-dismiss while the pointer hovers a toast, and the
+  // last click (e.g. the mobile header's Save) often leaves it right there.
+  const size = page.viewportSize();
+  if (size) await page.mouse.move(0, size.height / 2);
   await expect(page.locator("[data-sonner-toast]")).toHaveCount(0, {
     timeout: 10_000,
   });
+}
+
+// Testnet writes and reloads can outlast the default 30 s test timeout, so
+// helpers that wait on them add their own worst case to the budget. Inside a
+// hook, testInfo.timeout still reports the test's budget, so track the total
+// here to let repeated calls add up.
+const extendedTimeouts = new WeakMap<object, number>();
+function extendTestTimeout(ms: number) {
+  const info = base.info();
+  if (info.timeout === 0) return;
+  const next = (extendedTimeouts.get(info) ?? info.timeout) + ms;
+  extendedTimeouts.set(info, next);
+  info.setTimeout(next);
 }
 
 /**
@@ -282,17 +299,32 @@ export async function createNoteViaEditor(
   await waitForSaveComplete(page);
 }
 
+// A delete that is still in flight keeps its dialog open, which blocks clicks
+// on the page behind it and disables the Delete triggers.
+async function waitForDeleteToSettle(page: Page) {
+  await expect(page.getByRole("button", { name: /deleting…/i })).toHaveCount(
+    0,
+    { timeout: 60_000 },
+  );
+}
+
 /**
  * Delete a note by title via the UI. Selects the note in the list, hits
- * Delete, and accepts the confirm() prompt automatically. The list
- * background revalidation reflects the deletion within ~60s.
+ * Delete, and confirms in the DeleteNoteModal. With `ifListed`, returns
+ * early when the note is no longer listed (for best-effort cleanup).
  */
-export async function deleteNoteByTitle(page: Page, title: string) {
+export async function deleteNoteByTitle(
+  page: Page,
+  title: string,
+  { ifListed = false }: { ifListed?: boolean } = {},
+) {
+  extendTestTimeout(150_000);
+  await waitForDeleteToSettle(page);
   // On mobile the list is hidden when a note is selected; surface it
   // first so the target button is clickable.
   await returnToList(page);
   const item = page.locator("button", { hasText: title }).first();
-  if (!(await item.isVisible().catch(() => false))) return;
+  if (ifListed && !(await item.isVisible().catch(() => false))) return;
   await item.click();
   // Title input should populate once the detail loads.
   await expect(page.getByLabel("Title")).toHaveValue(title, {
@@ -319,10 +351,8 @@ export async function deleteNoteByTitle(page: Page, title: string) {
   await confirmDialog.getByRole("button", { name: /^delete$/i }).click();
   await expect(confirmDialog).toBeHidden({ timeout: 60_000 });
 
-  // Item leaves the list after reloadNotes resolves.
-  await expect(page.locator("button", { hasText: title })).toHaveCount(0, {
-    timeout: 60_000,
-  });
+  // The row is dropped as soon as the delete lands.
+  await expect(page.locator("button", { hasText: title })).toHaveCount(0);
 }
 
 /**
@@ -336,6 +366,8 @@ export async function deleteNoteByTitle(page: Page, title: string) {
  * and read the canonical title from the editor's Title input.
  */
 export async function cleanupE2eNotes(page: Page) {
+  extendTestTimeout(120_000);
+  await waitForDeleteToSettle(page);
   let safety = 20;
   while (safety > 0) {
     safety -= 1;
@@ -353,6 +385,7 @@ export async function cleanupE2eNotes(page: Page) {
     // concatenated text, which is unreliable to parse.
     let targetTitle: string | null = null;
     for (let i = 0; i < total; i += 1) {
+      await returnToList(page);
       await candidates.nth(i).click();
       let canonical = "";
       try {
@@ -371,7 +404,7 @@ export async function cleanupE2eNotes(page: Page) {
       }
     }
     if (!targetTitle) return;
-    await deleteNoteByTitle(page, targetTitle);
+    await deleteNoteByTitle(page, targetTitle, { ifListed: true });
   }
 }
 
