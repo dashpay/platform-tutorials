@@ -8,14 +8,14 @@ const { identity, identityKey, signer } = await keyManager.getAuth();
 const DPNS_CONTRACT_ID = 'GWRSAVFMjXx8HpQFaNJMqBV7MBgMK4br5UESsB4S31Ec';
 const NAME_LABEL = process.env.NAME_LABEL || 'alice';
 
-// Price in credits. A price of 0 doesn't take a document off sale: it stays
+// Price in credits. A price of 0 doesn't delist a document: it stays
 // listed at 0. Only a purchase or a transfer clears the price.
 const PRICE = BigInt(process.env.DOCUMENT_PRICE || 100_000_000);
 
 try {
   if (PRICE < 1n) {
     throw new Error(
-      'DOCUMENT_PRICE must be at least 1. A price of 0 does not take the name off sale; it stays listed at 0.',
+      'DOCUMENT_PRICE must be at least 1. A price of 0 does not delist the name; it stays listed at 0.',
     );
   }
 

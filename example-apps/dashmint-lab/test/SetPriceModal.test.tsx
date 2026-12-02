@@ -210,20 +210,20 @@ describe("SetPriceModal", () => {
     ).toBeNull();
     expect(
       screen.getByText(
-        "The Evo SDK can’t take a card off sale. Change the price, or transfer the card.",
+        "The Evo SDK can’t delist a card. Change the price, or transfer the card.",
       ),
     ).toBeTruthy();
     expect(screen.getByRole("button", { name: "Update price" })).toBeTruthy();
   });
 
-  it("warns before listing that a card can't be taken off sale", () => {
+  it("warns before listing that a card can't be delisted", () => {
     mockUseSession.mockReturnValue(sessionValue);
 
     render(<SetPriceModal card={unlistedCard} onClose={vi.fn()} />);
 
     expect(
       screen.getByText(
-        /Once listed, a card can’t be taken off sale with the Evo SDK\./,
+        /Once listed, a card can’t be delisted with the Evo SDK\./,
       ),
     ).toBeTruthy();
   });

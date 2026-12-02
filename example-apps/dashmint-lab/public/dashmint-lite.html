@@ -199,7 +199,7 @@
     const summaryLine = (text) => makeDiv('summary-line', text);
 
     // A card is listed whenever $price is set, 0 included. A price of 0
-    // doesn't take a card off sale, and this page doesn't offer a purchase at 0.
+    // doesn't delist a card, and this page doesn't offer a purchase at 0.
     function hasPrice(p) {
       return p != null;
     }

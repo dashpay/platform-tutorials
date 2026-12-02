@@ -127,8 +127,8 @@ export function SetPriceModal({ card, onClose, onPriced }: SetPriceModalProps) {
 
             <p className="text-[12px] leading-[1.45] text-ink-3">
               {hasCurrentPrice || zeroPrice
-                ? "The Evo SDK can’t take a card off sale. Change the price, or transfer the card."
-                : "Once listed, a card can’t be taken off sale with the Evo SDK. You can change the price or transfer the card."}
+                ? "The Evo SDK can’t delist a card. Change the price, or transfer the card."
+                : "Once listed, a card can’t be delisted with the Evo SDK. You can change the price or transfer the card."}
             </p>
 
             {result && <OperationResultNotice result={result} />}
