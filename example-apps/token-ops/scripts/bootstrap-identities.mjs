@@ -162,26 +162,18 @@ async function registerIdentity({
     identity.addPublicKey(key.toIdentityPublicKey());
   });
 
-  try {
-    const result = await sdk.addresses.createIdentity({
-      identity,
-      inputs: [
-        {
-          address: addressKeyManager.primaryAddress.bech32m,
-          amount: CREATION_DEPOSIT_CREDITS,
-        },
-      ],
-      identitySigner: keyManager.getFullSigner(),
-      addressSigner: addressKeyManager.getSigner(),
-    });
-    return result.identity.id.toString();
-  } catch (e) {
-    // Known SDK bug: proof verification fails but the identity was created.
-    // Issue: https://github.com/dashpay/platform/issues/3095
-    const match = e.message?.match(/proof returned identity (\w+) but/);
-    if (match) return match[1];
-    throw e;
-  }
+  const result = await sdk.addresses.createIdentity({
+    identity,
+    inputs: [
+      {
+        address: addressKeyManager.primaryAddress.bech32m,
+        amount: CREATION_DEPOSIT_CREDITS,
+      },
+    ],
+    identitySigner: keyManager.getFullSigner(),
+    addressSigner: addressKeyManager.getSigner(),
+  });
+  return result.identity.id.toString();
 }
 
 async function ensureIdentityBalance({
