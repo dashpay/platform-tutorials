@@ -1,24 +1,5 @@
 import { setupDashClient } from '../setupDashClient.mjs';
 
-// Price in credits. A price of 0 doesn't take a document off sale: it stays
-// listed at 0 (dashpay/platform#4405). Only a purchase or a transfer clears
-// the price.
-const MAX_PRICE = 2n ** 63n - 1n;
-const priceInput = process.env.DOCUMENT_PRICE ?? '100000000';
-if (
-  !/^\d+$/.test(priceInput) ||
-  BigInt(priceInput) < 1n ||
-  BigInt(priceInput) > MAX_PRICE
-) {
-  console.error(
-    `DOCUMENT_PRICE must be a whole number of credits from 1 to ${MAX_PRICE}, ` +
-      `got "${priceInput}". A price of 0 does not take the name off sale; ` +
-      'it stays listed at 0.',
-  );
-  process.exit(1);
-}
-const PRICE = BigInt(priceInput);
-
 const { sdk, keyManager } = await setupDashClient();
 const { identity, identityKey, signer } = await keyManager.getAuth();
 
@@ -27,7 +8,17 @@ const { identity, identityKey, signer } = await keyManager.getAuth();
 const DPNS_CONTRACT_ID = 'GWRSAVFMjXx8HpQFaNJMqBV7MBgMK4br5UESsB4S31Ec';
 const NAME_LABEL = process.env.NAME_LABEL || 'alice';
 
+// Price in credits. A price of 0 doesn't take a document off sale: it stays
+// listed at 0. Only a purchase or a transfer clears the price.
+const PRICE = BigInt(process.env.DOCUMENT_PRICE || 100_000_000);
+
 try {
+  if (PRICE < 1n) {
+    throw new Error(
+      'DOCUMENT_PRICE must be at least 1. A price of 0 does not take the name off sale; it stays listed at 0.',
+    );
+  }
+
   const documents = await sdk.documents.query({
     dataContractId: DPNS_CONTRACT_ID,
     documentTypeName: 'domain',
