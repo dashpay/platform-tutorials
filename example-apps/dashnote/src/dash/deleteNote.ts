@@ -22,10 +22,7 @@ export async function deleteNote({
   log,
 }: DeleteNoteParams): Promise<void> {
   log?.(`Deleting note ${noteId}…`);
-  let started = Date.now();
   const { identity, identityKey, signer } = await keyManager.getAuth();
-  log?.(`Signing key ready (${Date.now() - started} ms).`);
-  started = Date.now();
   await sdk.documents.delete({
     document: {
       id: noteId,
@@ -36,6 +33,5 @@ export async function deleteNote({
     identityKey,
     signer,
   });
-  log?.(`Delete broadcast and confirmed (${Date.now() - started} ms).`);
   log?.("Note deleted.", "success");
 }
