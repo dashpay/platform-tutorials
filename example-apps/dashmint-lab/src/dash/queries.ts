@@ -39,9 +39,8 @@ function hasSalePrice(card: Card): boolean {
 }
 
 /**
- * A price of 0 is still a listing: the Evo SDK can't take a card off sale
- * yet. A purchase at 0 failed when tried on testnet, so the app doesn't
- * offer one.
+ * A price of 0 is still a listing, but Platform doesn't support a purchase
+ * at 0, so the app shows these cards without a Buy button.
  */
 export function isListedAtZero(card: Card): boolean {
   return card.$price === 0 || card.$price === 0n;
