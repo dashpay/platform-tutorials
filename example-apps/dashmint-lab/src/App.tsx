@@ -40,7 +40,7 @@ const SORT_ORDER: SortKey[] = ["rarity", "name", "owner", "price"];
 
 function cardPriceValue(card: Card): bigint | null {
   const price = card.$price;
-  if (price === undefined || price === 0 || price === 0n) return null;
+  if (price == null) return null;
   return typeof price === "bigint" ? price : BigInt(Math.trunc(price));
 }
 

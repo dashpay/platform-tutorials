@@ -35,7 +35,7 @@ const OPERATIONS: { op: string; file: string; method: string }[] = [
     method: "sdk.documents.transfer",
   },
   {
-    op: "Set / remove price",
+    op: "Set price",
     file: "src/dash/setPrice.ts",
     method: "sdk.documents.setPrice",
   },

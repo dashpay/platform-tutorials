@@ -66,6 +66,7 @@
     .card .stat-label { font-size: 0.6rem; color: #6b7280; text-transform: uppercase; letter-spacing: 0.06em; }
     .card .stat-value { font-size: 1.05rem; font-weight: 600; color: #1a1f2e; }
     .card .price { font-size: 0.78rem; font-weight: 500; color: #047857; background: #ecfdf5; border: 1px solid #a7f3d0; border-radius: 4px; padding: 0.2rem 0.45rem; align-self: flex-start; }
+    .card .price.zero { color: #b91c1c; background: #fef2f2; border-color: #fecaca; }
     .card .meta { margin-top: auto; padding-top: 0.4rem; border-top: 1px solid #f1f5f9; display: grid; gap: 0.15rem; font-size: 0.7rem; color: #6b7280; }
     .card .meta .label { text-transform: uppercase; letter-spacing: 0.05em; font-size: 0.6rem; }
     .card .meta .value { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; word-break: break-all; color: #475569; }
@@ -197,11 +198,14 @@
     const statusLine = (text, kind) => makeDiv('status-line' + (kind ? ' ' + kind : ''), text);
     const summaryLine = (text) => makeDiv('summary-line', text);
 
-    // A card is "for sale" when $price is set AND > 0. Zero is not a valid
-    // price on Platform — treat it as unset.
+    // A card is listed whenever $price is set, 0 included. A price of 0
+    // doesn't delist a card, and this page doesn't offer a purchase at 0.
     function hasPrice(p) {
-      if (p == null) return false;
-      return typeof p === 'bigint' ? p > 0n : Number(p) > 0;
+      return p != null;
+    }
+
+    function isZeroPrice(p) {
+      return hasPrice(p) && (typeof p === 'bigint' ? p === 0n : Number(p) === 0);
     }
 
     // Format a credit amount as a string. Prices come back as bigint or number.
@@ -262,7 +266,9 @@
       stats.append(statBlock('Attack', c.attack), statBlock('Defense', c.defense));
       wrap.appendChild(stats);
 
-      if (hasPrice(c.price)) {
+      if (isZeroPrice(c.price)) {
+        wrap.appendChild(makeDiv('price zero', 'Listed at 0 · not buyable'));
+      } else if (hasPrice(c.price)) {
         wrap.appendChild(makeDiv('price', `For sale · ${formatPrice(c.price)}`));
       }
 
@@ -293,7 +299,7 @@
             : 'No cards found in this contract.';
           resultEl.replaceChildren(statusLine(msg, 'miss'));
         } else {
-          const label = filter === 'market' ? 'card(s) for sale' : 'card(s) total';
+          const label = filter === 'market' ? 'listed card(s)' : 'card(s) total';
           const grid = makeDiv('grid');
           for (const c of filtered) grid.appendChild(cardEl(c));
           resultEl.replaceChildren(

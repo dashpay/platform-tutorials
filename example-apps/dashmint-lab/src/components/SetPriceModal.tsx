@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { setPrice } from "../dash/setPrice";
 import { errorMessage } from "../dash/logger";
-import type { Card } from "../dash/queries";
+import { isListedAtZero, type Card } from "../dash/queries";
 import { useSession } from "../session/useSession";
 import { formatCredits } from "../lib/format";
 import { Modal } from "./Modal";
@@ -39,7 +39,7 @@ export function SetPriceModal({ card, onClose, onPriced }: SetPriceModalProps) {
     }
   }
 
-  async function submitPrice(price: number | bigint) {
+  async function submitPrice(price: bigint) {
     if (!card || !session.sdk || !session.keyManager || !session.contractId)
       return;
     setSubmitting(true);
@@ -53,13 +53,7 @@ export function SetPriceModal({ card, onClose, onPriced }: SetPriceModalProps) {
         price,
         log: session.log,
       });
-      setResult({
-        kind: "success",
-        message:
-          price === 0 || price === 0n
-            ? "Card removed from sale."
-            : "Price updated successfully.",
-      });
+      setResult({ kind: "success", message: "Price updated successfully." });
       window.setTimeout(() => {
         onPriced?.();
         onClose();
@@ -85,7 +79,8 @@ export function SetPriceModal({ card, onClose, onPriced }: SetPriceModalProps) {
     await submitPrice(price);
   }
 
-  const hasCurrentPrice = !!card && !!card.$price;
+  const zeroPrice = !!card && isListedAtZero(card);
+  const hasCurrentPrice = !!card && card.$price != null && !zeroPrice;
 
   return (
     <Modal
@@ -103,6 +98,12 @@ export function SetPriceModal({ card, onClose, onPriced }: SetPriceModalProps) {
             {hasCurrentPrice && (
               <div className="mb-3 text-[12px] text-accent">
                 Currently listed at {formatCredits(card.$price)} credits
+              </div>
+            )}
+            {zeroPrice && (
+              <div className="mb-3 text-[12px] text-danger">
+                Listed at 0 — Platform doesn&rsquo;t support a purchase at 0;
+                set a price to sell it.
               </div>
             )}
 
@@ -124,6 +125,12 @@ export function SetPriceModal({ card, onClose, onPriced }: SetPriceModalProps) {
               />
             </label>
 
+            <p className="text-[12px] leading-[1.45] text-ink-3">
+              {hasCurrentPrice || zeroPrice
+                ? "The Evo SDK can’t delist a card. Change the price, or transfer the card."
+                : "Once listed, a card can’t be delisted with the Evo SDK. You can change the price or transfer the card."}
+            </p>
+
             {result && <OperationResultNotice result={result} />}
 
             <div className="mt-3 flex flex-wrap gap-2">
@@ -138,18 +145,10 @@ export function SetPriceModal({ card, onClose, onPriced }: SetPriceModalProps) {
                   ? "Saving…"
                   : hasCurrentPrice
                     ? "Update price"
-                    : "List for sale"}
+                    : zeroPrice
+                      ? "Set price"
+                      : "List for sale"}
               </button>
-              {hasCurrentPrice && (
-                <button
-                  type="button"
-                  onClick={() => submitPrice(0)}
-                  disabled={submitting || result?.kind === "success"}
-                  className="flex-1 rounded-md border border-line-2 px-4 py-2 text-[13px] font-medium text-ink-2 transition hover:border-accent-dim hover:text-ink disabled:cursor-not-allowed disabled:bg-surface-2 disabled:text-ink-4"
-                >
-                  Remove from sale
-                </button>
-              )}
               <button
                 type="button"
                 onClick={onClose}

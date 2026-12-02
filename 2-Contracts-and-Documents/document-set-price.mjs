@@ -8,10 +8,17 @@ const { identity, identityKey, signer } = await keyManager.getAuth();
 const DPNS_CONTRACT_ID = 'GWRSAVFMjXx8HpQFaNJMqBV7MBgMK4br5UESsB4S31Ec';
 const NAME_LABEL = process.env.NAME_LABEL || 'alice';
 
-// Price in credits. A price of 0 removes the document from sale.
+// Price in credits. A price of 0 doesn't delist a document: it stays
+// listed at 0. Only a purchase or a transfer clears the price.
 const PRICE = BigInt(process.env.DOCUMENT_PRICE || 100_000_000);
 
 try {
+  if (PRICE < 1n) {
+    throw new Error(
+      'DOCUMENT_PRICE must be at least 1. A price of 0 does not delist the name; it stays listed at 0.',
+    );
+  }
+
   const documents = await sdk.documents.query({
     dataContractId: DPNS_CONTRACT_ID,
     documentTypeName: 'domain',
@@ -42,11 +49,7 @@ try {
     signer,
   });
 
-  console.log(
-    PRICE === 0n
-      ? `Document for "${NAME_LABEL}.dash" removed from sale.`
-      : `Document for "${NAME_LABEL}.dash" listed for ${PRICE} credits.`,
-  );
+  console.log(`Document for "${NAME_LABEL}.dash" listed for ${PRICE} credits.`);
 } catch (e) {
   console.error('Something went wrong:\n', e.message);
 }

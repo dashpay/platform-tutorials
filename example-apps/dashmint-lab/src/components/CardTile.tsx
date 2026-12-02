@@ -6,7 +6,7 @@
  * show/hide based on owner vs. buyer vs. browse-only.
  */
 import { useState, useRef, useEffect } from "react";
-import type { Card } from "../dash/queries";
+import { isListedAtZero, type Card } from "../dash/queries";
 import type { DashSdk } from "../dash/types";
 import { rarityOf } from "../lib/rarity";
 import {
@@ -34,6 +34,9 @@ export interface CardTileProps {
   onBurn?: (card: Card) => void;
   onLoginPrompt?: () => void;
 }
+
+const ZERO_PRICE_NOTE =
+  "Listed at 0 — Platform doesn't support a purchase at 0; set a price to sell it";
 
 const RARITY_RAIL_COLORS = {
   common: "var(--color-rarity-common)",
@@ -64,7 +67,8 @@ export function CardTile({
   const def = data.defense ?? 0;
   const rarity = rarityOf(data.attack, data.defense);
   const isOwner = !!currentIdentityId && card.ownerId === currentIdentityId;
-  const hasPrice = !!card.$price;
+  const hasPrice = card.$price != null;
+  const zeroPrice = isListedAtZero(card);
   const ownerName = useDpnsName(sdk, card.ownerId ?? null);
 
   const [menuOpen, setMenuOpen] = useState(false);
@@ -96,8 +100,16 @@ export function CardTile({
         <RarityTag rarity={rarity} />
         {hasPrice && (
           <span
-            className="rounded-full border border-line-2 px-2 py-0.5 font-mono text-[11px] text-ink-2"
-            title={`${formatCredits(card.$price)} credits`}
+            className={`rounded-full border px-2 py-0.5 font-mono text-[11px] ${
+              zeroPrice
+                ? "border-danger/50 text-danger"
+                : "border-line-2 text-ink-2"
+            }`}
+            title={
+              zeroPrice
+                ? ZERO_PRICE_NOTE
+                : `${formatCredits(card.$price)} credits`
+            }
           >
             {formatCreditsCompact(card.$price)} cr
           </span>
@@ -163,8 +175,18 @@ export function CardTile({
               Sell
             </button>
           )}
+          {/* Owner, listed at 0: amber "Set price" */}
+          {isOwner && zeroPrice && (
+            <button
+              onClick={() => onSetPrice?.(card)}
+              title={ZERO_PRICE_NOTE}
+              className="rounded-md bg-accent px-2.5 py-1 text-[11px] font-semibold text-bg transition hover:bg-accent-dim"
+            >
+              Set price
+            </button>
+          )}
           {/* Owner, listed: outlined "Edit price" */}
-          {isOwner && hasPrice && (
+          {isOwner && hasPrice && !zeroPrice && (
             <button
               onClick={() => onSetPrice?.(card)}
               className="rounded-md border border-line-2 px-2.5 py-1 text-[11px] font-medium text-ink transition hover:border-accent-dim hover:text-ink"
@@ -172,8 +194,17 @@ export function CardTile({
               Edit price
             </button>
           )}
+          {/* Non-owner, listed at 0: the app doesn't offer a purchase at 0 */}
+          {!isOwner && zeroPrice && (
+            <span
+              title="Listed at 0 — Platform doesn't support a purchase at 0"
+              className="text-[11px] text-ink-4"
+            >
+              Not buyable
+            </span>
+          )}
           {/* Non-owner, marketplace, logged in: amber "Buy" */}
-          {!isOwner && hasPrice && currentIdentityId && (
+          {!isOwner && hasPrice && !zeroPrice && currentIdentityId && (
             <button
               onClick={() => onPurchase?.(card)}
               className="rounded-md bg-accent px-2.5 py-1 text-[11px] font-semibold text-bg transition hover:bg-accent-dim"
@@ -182,7 +213,7 @@ export function CardTile({
             </button>
           )}
           {/* Non-owner, marketplace, not logged in: outlined "Buy" */}
-          {!isOwner && hasPrice && !currentIdentityId && (
+          {!isOwner && hasPrice && !zeroPrice && !currentIdentityId && (
             <button
               onClick={() => onLoginPrompt?.()}
               className="rounded-md border border-line-2 px-2.5 py-1 text-[11px] font-medium text-ink-3 transition hover:border-accent-dim"
