@@ -473,8 +473,9 @@ test.describe("Authenticated flows (auth-gated)", () => {
     const balance = page
       .getByText(/your dashmint balance/i)
       .locator("xpath=following-sibling::div[1]");
-    await expect(balance).not.toHaveText("", { timeout: 30_000 });
-    if (!/^[1-9]\d*$/.test((await balance.textContent())?.trim() ?? "")) {
+    // Shows "Unavailable" until the lookup returns, so wait for a number.
+    await expect(balance).toHaveText(/^\d+$/, { timeout: 5_000 });
+    if ((await balance.textContent())?.trim() === "0") {
       test.skip(true, "Signed-in identity holds no DashMint tokens.");
     }
 
