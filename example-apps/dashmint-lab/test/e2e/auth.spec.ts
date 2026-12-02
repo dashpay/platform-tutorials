@@ -460,7 +460,7 @@ test.describe("Authenticated flows (auth-gated)", () => {
       .locator("aside")
       .getByText(/^@[\w-]+/)
       .first();
-    await expect(handle).toBeVisible({ timeout: 30_000 });
+    await expect(handle).toBeVisible();
     const myName = (await handle.textContent())?.replace(/^@/, "").trim();
     if (!myName) {
       test.skip(true, "Signed-in identity has no DPNS name.");
@@ -474,7 +474,7 @@ test.describe("Authenticated flows (auth-gated)", () => {
       .getByText(/your dashmint balance/i)
       .locator("xpath=following-sibling::div[1]");
     // Shows "Unavailable" until the lookup returns, so wait for a number.
-    await expect(balance).toHaveText(/^\d+$/, { timeout: 5_000 });
+    await expect(balance).toHaveText(/^\d+$/);
     if ((await balance.textContent())?.trim() === "0") {
       test.skip(true, "Signed-in identity holds no DashMint tokens.");
     }
@@ -483,7 +483,7 @@ test.describe("Authenticated flows (auth-gated)", () => {
     await page
       .getByPlaceholder("alice.dash or identity ID")
       .fill(`${myName}.dash`);
-    await expect(page.getByText(/^Resolved/)).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByText(/^Resolved/)).toBeVisible();
 
     const lookup = page.waitForRequest(
       (req) => req.url().endsWith("/getDocuments"),
@@ -495,7 +495,6 @@ test.describe("Authenticated flows (auth-gated)", () => {
     // The name still points to us, so no confirmation is asked for.
     await expect(page.getByRole("alert")).toHaveText(
       "Cannot transfer tokens to yourself.",
-      { timeout: 30_000 },
     );
     await expect(
       page.getByRole("button", { name: /^Transfer$/ }),
