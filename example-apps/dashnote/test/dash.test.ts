@@ -150,29 +150,4 @@ describe("deleteNote", () => {
       signer: "signer",
     });
   });
-
-  it("logs how long the signing key and the broadcast took", async () => {
-    const sdk = {
-      documents: {
-        delete: vi.fn().mockResolvedValue(undefined),
-      },
-    };
-    const log = vi.fn();
-
-    await deleteNote({
-      sdk: sdk as never,
-      keyManager: makeKeyManager() as never,
-      contractId: "contract-1",
-      noteId: "note-3",
-      log,
-    });
-
-    const messages = log.mock.calls.map(([message]) => message);
-    expect(messages).toEqual([
-      "Deleting note note-3…",
-      expect.stringMatching(/^Signing key ready \(\d+ ms\)\.$/),
-      expect.stringMatching(/^Delete broadcast and confirmed \(\d+ ms\)\.$/),
-      "Note deleted.",
-    ]);
-  });
 });

@@ -239,7 +239,6 @@ export async function startNewNote(page: Page) {
  * Desktop keeps a disabled Save button visible; mobile hides Save when clean.
  */
 export async function waitForSaveComplete(page: Page) {
-  extendTestTimeout(60_000);
   if (isMobile(page)) {
     await expect(page.getByText(/^Updated /i)).toBeVisible({
       timeout: 60_000,
