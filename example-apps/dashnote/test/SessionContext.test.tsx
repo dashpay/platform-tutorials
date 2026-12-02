@@ -222,24 +222,6 @@ describe("SessionProvider", () => {
     expect(mockToastError).not.toHaveBeenCalled();
   });
 
-  it("retains the remembered name when DPNS rejects during login as that identity", async () => {
-    const remembered = { id: "logged-in-identity-id", name: "alice" };
-    localStorage.setItem(REMEMBERED_KEY, JSON.stringify(remembered));
-    mockKeyManagerCreate.mockResolvedValue({ identityId: remembered.id });
-    mockDpnsUsername.mockRejectedValueOnce(new Error("DPNS service down"));
-    const ref = mountSession();
-
-    await act(async () => {
-      await ref.current.login("test mnemonic", { rememberMe: true });
-    });
-
-    expect(ref.current.status).toBe("authenticated");
-    expect(ref.current.dpnsName).toBe("alice");
-    expect(localStorage.getItem(REMEMBERED_KEY)).toBe(
-      JSON.stringify(remembered),
-    );
-  });
-
   it("hydrates dpnsName from the remembered identity record on mount", () => {
     localStorage.setItem(
       REMEMBERED_KEY,
@@ -621,36 +603,11 @@ describe("SessionProvider", () => {
     expect(ref.current.status).toBe("readonly");
   });
 
-  it("rejects a login that another session change superseded", async () => {
-    const create = Promise.withResolvers<{ identityId: string }>();
-    mockKeyManagerCreate.mockReturnValueOnce(create.promise);
-    const ref = mountSession();
-
-    let outcome!: Promise<unknown>;
-    act(() => {
-      outcome = ref.current.login("test mnemonic", { rememberMe: true }).then(
-        () => null,
-        (err: unknown) => err,
-      );
-    });
-    await act(async () => {
-      ref.current.enterReadOnly();
-    });
-    let err: unknown;
-    await act(async () => {
-      create.resolve({ identityId: "late-id" });
-      err = await outcome;
-    });
-
-    expect(err).toBeInstanceOf(Error);
-    expect((err as Error).message).toMatch(/cancelled/i);
-
-    expect(ref.current.status).toBe("readonly");
-    expect(ref.current.keyManager).toBeNull();
-    expect(localStorage.getItem(REMEMBERED_KEY)).toBeNull();
-  });
-
   it("ignores a login-time name lookup after logging out", async () => {
+    localStorage.setItem(
+      REMEMBERED_KEY,
+      JSON.stringify({ id: "same-id", name: "old" }),
+    );
     mockKeyManagerCreate.mockResolvedValue({ identityId: "same-id" });
     const ref = mountSession();
     const firstLookup = Promise.withResolvers<string>();

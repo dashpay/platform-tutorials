@@ -14,7 +14,7 @@ import {
   refreshContractCache,
   saveContractId,
 } from "../dash/contract";
-import { lookupDpnsName } from "../dash/resolveDpnsName";
+import { lookupDpnsName, resolveDpnsName } from "../dash/resolveDpnsName";
 import type { DashKeyManager, DashSdk } from "../dash/types";
 import { detectSecretShape } from "../lib/detectSecretShape";
 import {
@@ -85,13 +85,6 @@ export interface SessionValue {
   viewAsRemembered: () => Promise<void>;
   forgetIdentity: () => void;
   logout: () => void;
-}
-
-class SupersededLogin extends Error {
-  constructor() {
-    super("Sign-in was cancelled by another session change.");
-    this.name = "SupersededLogin";
-  }
 }
 
 const SessionContext = createContext<SessionValue | null>(null);
@@ -171,25 +164,22 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     [sdk, contractId],
   );
 
-  const connect = useCallback(
-    async (version: number) => {
-      log("Connecting to Dash Platform testnet…", {
-        level: "info",
-        detail: 'createClient("testnet")',
-      });
-      const { createClient } = await loadSdkModule();
-      const connected = (await createClient("testnet")) as unknown as DashSdk;
-      if (sessionVersion.current === version) {
-        setSdk(connected);
-        log("Connected to Dash Platform testnet.", {
-          level: "info",
-          detail: "sdk.connect",
-        });
-      }
-      return connected;
-    },
-    [log],
-  );
+  const connect = useCallback(async () => {
+    setStatus("connecting");
+    setError(null);
+    log("Connecting to Dash Platform testnet…", {
+      level: "info",
+      detail: 'createClient("testnet")',
+    });
+    const { createClient } = await loadSdkModule();
+    const connected = (await createClient("testnet")) as unknown as DashSdk;
+    setSdk(connected);
+    log("Connected to Dash Platform testnet.", {
+      level: "info",
+      detail: "sdk.connect",
+    });
+    return connected;
+  }, [log]);
 
   const revalidateRememberedName = useCallback(
     async (connected: DashSdk, id: string, version: number) => {
@@ -229,11 +219,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       setError(null);
       let connected = sdk;
       try {
-        if (!connected) {
-          setStatus("connecting");
-          connected = await connect(version);
-          if (sessionVersion.current !== version) throw new SupersededLogin();
-        }
+        if (!connected) connected = await connect();
 
         // Detect whether the user pasted a mnemonic or a WIF private key
         // and dispatch accordingly. identityIndex only applies to mnemonic
@@ -265,10 +251,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
           resolvedKeyManager = keyManagerFromKey(auth.identityId, auth);
         }
 
-        if (sessionVersion.current !== version) throw new SupersededLogin();
         setKeyManager(resolvedKeyManager);
         const resolvedId = resolvedKeyManager.identityId ?? null;
-        setIdentityId(resolvedId);
+        setIdentityId(resolvedId ?? null);
         setStatus("authenticated");
         log(`Identity resolved: ${resolvedId ?? "(unknown)"}`, {
           level: "success",
@@ -278,34 +263,28 @@ export function SessionProvider({ children }: { children: ReactNode }) {
               : "loginWithPrivateKey",
         });
 
-        // Keep the last known name for this identity while checking DPNS.
-        const remembered = loadRememberedIdentity();
-        const savedName =
-          remembered?.id === resolvedId ? (remembered.name ?? null) : null;
-        setDpnsName(savedName);
+        // Resolve the DPNS name after auth so we can persist it alongside
+        // the identity ID. A naming-service failure shouldn't kill an
+        // otherwise-valid session: caption is optional.
+        let resolvedName: string | null = null;
+        if (resolvedId) {
+          try {
+            resolvedName = await resolveDpnsName(connected, resolvedId);
+          } catch (dpnsErr) {
+            log(`DPNS lookup failed: ${errorMessage(dpnsErr)}`, "info");
+          }
+          // A logout or another login may have happened during the lookup.
+          if (sessionVersion.current !== version) return;
+          setDpnsName(resolvedName);
+        }
         if (rememberMe && resolvedId) {
-          saveRememberedIdentity({ id: resolvedId, name: savedName });
+          saveRememberedIdentity({ id: resolvedId, name: resolvedName });
           setRememberedIdentityId(resolvedId);
         } else {
           clearRememberedIdentity();
           setRememberedIdentityId(null);
         }
-        if (resolvedId) {
-          try {
-            const name = await lookupDpnsName(connected, resolvedId);
-            if (sessionVersion.current !== version) return;
-            setDpnsName(name);
-            if (rememberMe && loadRememberedIdentity()?.id === resolvedId) {
-              saveRememberedIdentity({ id: resolvedId, name });
-            }
-          } catch (dpnsErr) {
-            if (sessionVersion.current === version) {
-              log(`DPNS lookup failed: ${errorMessage(dpnsErr)}`, "info");
-            }
-          }
-        }
       } catch (err) {
-        if (sessionVersion.current !== version) throw err;
         const message = errorMessage(err);
         setError(message);
         // Restore prior session state. If the user was already authenticated
@@ -323,7 +302,6 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         } else if (remembered) {
           setKeyManager(null);
           setIdentityId(remembered.id);
-          setRememberedIdentityId(remembered.id);
           setDpnsName(remembered.name ?? null);
           setStatus("browsing");
           if (connected) {
@@ -352,21 +330,16 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   );
 
   const enterReadOnly = useCallback(async () => {
-    const version = ++sessionVersion.current;
+    ++sessionVersion.current;
     setError(null);
     try {
-      if (!sdk) {
-        setStatus("connecting");
-        await connect(version);
-        if (sessionVersion.current !== version) return;
-      }
+      if (!sdk) await connect();
       setKeyManager(null);
       setIdentityId(null);
       setDpnsName(null);
       setStatus("readonly");
       log("Read-only mode enabled.");
     } catch (err) {
-      if (sessionVersion.current !== version) return;
       const message = errorMessage(err);
       setError(message);
       setStatus("error");
@@ -388,18 +361,23 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     setDpnsName(remembered.name ?? null);
     setStatus("browsing");
     try {
-      const connected = sdk ?? (await connect(version));
-      if (sessionVersion.current !== version) return;
+      let connected = sdk;
+      if (!connected) {
+        log("Connecting to Dash Platform testnet…");
+        const { createClient } = await loadSdkModule();
+        connected = (await createClient("testnet")) as unknown as DashSdk;
+        setSdk(connected);
+        log("Connected to Dash Platform testnet.");
+      }
       log(`Browsing notes for ${remembered.id} (read-only).`);
       await revalidateRememberedName(connected, remembered.id, version);
     } catch (err) {
-      if (sessionVersion.current !== version) return;
       const message = errorMessage(err);
       setError(message);
       setStatus("error");
       log(`Connection failed: ${message}`, "error");
     }
-  }, [sdk, connect, enterReadOnly, log, revalidateRememberedName]);
+  }, [sdk, enterReadOnly, log, revalidateRememberedName]);
 
   const forgetIdentity = useCallback(() => {
     ++sessionVersion.current;
