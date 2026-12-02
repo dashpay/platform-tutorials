@@ -306,7 +306,9 @@ test.describe("Authenticated flows (auth-gated)", () => {
     const dialog = page.getByRole("dialog", { name: /^set price$/i });
     await expect(dialog).toBeVisible();
     await expect(
-      dialog.getByText(/listed at 0 — dashmint lab can.t buy a card at 0/i),
+      dialog.getByText(
+        /listed at 0 — platform can.t complete a purchase at 0 yet/i,
+      ),
     ).toBeVisible();
     await expect(
       dialog.getByRole("button", { name: /remove from sale/i }),
@@ -320,7 +322,7 @@ test.describe("Authenticated flows (auth-gated)", () => {
 
   // ─── SetPrice round-trip (write-tier) ─────────────────────────────────────
 
-  // This is the only auth-gated spec that mutates chain state. DashMint Lab
+  // This is the only auth-gated spec that mutates chain state. The Evo SDK
   // can't take a card off sale yet, so the spec only reprices a card it
   // already uses, moving it between two positive prices. It never lists a
   // card: list one at 12,345 credits by hand to enable it. No funds move.
@@ -363,7 +365,7 @@ test.describe("Authenticated flows (auth-gated)", () => {
     await expect(dialog).toBeVisible();
     await expect(dialog.getByText(/currently listed at/i)).toBeVisible();
     await expect(
-      dialog.getByText(/dashmint lab can.t take a card off sale yet/i),
+      dialog.getByText(/evo sdk can.t take a card off sale yet/i),
     ).toBeVisible();
     await expect(
       dialog.getByRole("button", { name: /remove from sale/i }),

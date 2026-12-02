@@ -180,7 +180,7 @@ describe("SetPriceModal", () => {
     expect(screen.queryByText(/currently listed at/i)).toBeNull();
     expect(
       screen.getByText(
-        /Listed at 0 — DashMint Lab can’t buy a card at 0; set a price to sell it\./,
+        /Listed at 0 — Platform can’t complete a purchase at 0 yet; set a price to sell it\./,
       ),
     ).toBeTruthy();
     expect(
@@ -210,7 +210,7 @@ describe("SetPriceModal", () => {
     ).toBeNull();
     expect(
       screen.getByText(
-        "DashMint Lab can’t take a card off sale yet. Change the price, or transfer the card.",
+        "The Evo SDK can’t take a card off sale yet. Change the price, or transfer the card.",
       ),
     ).toBeTruthy();
     expect(screen.getByRole("button", { name: "Update price" })).toBeTruthy();
@@ -223,7 +223,7 @@ describe("SetPriceModal", () => {
 
     expect(
       screen.getByText(
-        /Once listed, a card can’t be taken off sale in DashMint Lab yet\./,
+        /Once listed, a card can’t be taken off sale until the Evo SDK supports it\./,
       ),
     ).toBeTruthy();
   });

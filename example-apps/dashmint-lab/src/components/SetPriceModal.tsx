@@ -102,8 +102,8 @@ export function SetPriceModal({ card, onClose, onPriced }: SetPriceModalProps) {
             )}
             {zeroPrice && (
               <div className="mb-3 text-[12px] text-danger">
-                Listed at 0 — DashMint Lab can&rsquo;t buy a card at 0; set a
-                price to sell it.
+                Listed at 0 — Platform can&rsquo;t complete a purchase at 0 yet;
+                set a price to sell it.
               </div>
             )}
 
@@ -127,8 +127,8 @@ export function SetPriceModal({ card, onClose, onPriced }: SetPriceModalProps) {
 
             <p className="text-[12px] leading-[1.45] text-ink-3">
               {hasCurrentPrice || zeroPrice
-                ? "DashMint Lab can’t take a card off sale yet. Change the price, or transfer the card."
-                : "Once listed, a card can’t be taken off sale in DashMint Lab yet. You can change the price or transfer the card."}
+                ? "The Evo SDK can’t take a card off sale yet. Change the price, or transfer the card."
+                : "Once listed, a card can’t be taken off sale until the Evo SDK supports it. You can change the price or transfer the card."}
             </p>
 
             {result && <OperationResultNotice result={result} />}
