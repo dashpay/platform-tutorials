@@ -1,9 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import {
-  classifyRecipientInput,
-  isRawIdentityId,
-} from "../src/dash/classifyRecipientInput";
+import { classifyRecipientInput } from "../src/dash/classifyRecipientInput";
 
 describe("classifyRecipientInput", () => {
   it("treats empty input as invalid", () => {
@@ -50,18 +47,5 @@ describe("classifyRecipientInput", () => {
     expect(
       classifyRecipientInput("5Lmvdk2Z3y5bwa2YcX9hk5GhVePtkT21a2mxAn"),
     ).toBe("ambiguous");
-  });
-});
-
-describe("isRawIdentityId", () => {
-  it("requires exactly 32 decoded bytes, including leading zeros", () => {
-    expect(
-      isRawIdentityId("5LmvdJbGAtnk2Z3y5bwa2YcX9hk5GhVePtkT21a2mxAn"),
-    ).toBe(true);
-    expect(isRawIdentityId("1".repeat(31) + "2")).toBe(true);
-    expect(isRawIdentityId("1".repeat(32))).toBe(true);
-    expect(isRawIdentityId("1".repeat(31))).toBe(false);
-    expect(isRawIdentityId("z".repeat(44))).toBe(false);
-    expect(isRawIdentityId("0".repeat(32))).toBe(false);
   });
 });

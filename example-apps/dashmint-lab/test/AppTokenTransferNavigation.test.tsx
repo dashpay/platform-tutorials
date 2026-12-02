@@ -22,6 +22,7 @@ const {
   mockTransferDashMintTokens,
   mockUseDpnsName,
   mockUseResolvedRecipient,
+  mockRecheckDpnsName,
 } = vi.hoisted(() => ({
   mockUseSession: vi.fn(),
   mockListAllCards: vi.fn(),
@@ -30,6 +31,7 @@ const {
   mockTransferDashMintTokens: vi.fn(),
   mockUseDpnsName: vi.fn(),
   mockUseResolvedRecipient: vi.fn(),
+  mockRecheckDpnsName: vi.fn(),
 }));
 
 vi.mock("../src/session/useSession", () => ({
@@ -52,6 +54,11 @@ vi.mock("../src/hooks/useDpnsName", () => ({
 
 vi.mock("../src/hooks/useResolvedRecipient", () => ({
   useResolvedRecipient: mockUseResolvedRecipient,
+}));
+
+vi.mock("../src/dash/resolveRecipient", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../src/dash/resolveRecipient")>()),
+  recheckDpnsName: mockRecheckDpnsName,
 }));
 
 vi.mock("sonner", () => ({
@@ -199,6 +206,7 @@ describe("App token transfer navigation", () => {
     mockListMyCards.mockResolvedValue(cards);
     mockUseDpnsName.mockReturnValue(null);
     mockUseResolvedRecipient.mockReturnValue(resolved(SAMPLE_ID));
+    mockRecheckDpnsName.mockResolvedValue(SAMPLE_ID);
     mockTransferDashMintTokens.mockResolvedValue(undefined);
 
     render(<App />);

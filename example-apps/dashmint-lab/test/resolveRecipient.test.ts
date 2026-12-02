@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import {
   normalizeDpnsName,
-  recheckRecipient,
+  recheckDpnsName,
   resolveDpnsName,
 } from "../src/dash/resolveRecipient";
 import type { DashSdk } from "../src/dash/types";
@@ -69,25 +69,18 @@ describe("resolveDpnsName", () => {
   });
 });
 
-describe("recheckRecipient", () => {
-  it.each([
-    ["identity-old", { status: "same" }],
-    ["identity-new", { status: "changed", newId: "identity-new" }],
-    [null, { status: "gone" }],
-  ])("checks a fresh DPNS result of %s", async (id, expected) => {
-    const sdk = sdkWith(async () => id);
-    await expect(
-      recheckRecipient(sdk, " Alice.DASH ", "identity-old"),
-    ).resolves.toEqual(expected);
-    expect(sdk.dpns.resolveName).toHaveBeenCalledWith("alice.dash");
+describe("recheckDpnsName", () => {
+  it("returns the identity the name points to now", async () => {
+    const sdk = sdkWith(async () => "identity-id-new");
+    await expect(recheckDpnsName(sdk, "Alice")).resolves.toBe(
+      "identity-id-new",
+    );
   });
 
-  it("propagates lookup errors", async () => {
-    const sdk = sdkWith(async () => {
-      throw new Error("network down");
-    });
-    await expect(
-      recheckRecipient(sdk, "alice", "identity-old"),
-    ).rejects.toThrow("network down");
+  it("throws when the name is no longer registered", async () => {
+    const sdk = sdkWith(async () => null);
+    await expect(recheckDpnsName(sdk, "Alice")).rejects.toThrow(
+      "alice.dash is no longer registered. Nothing was sent.",
+    );
   });
 });

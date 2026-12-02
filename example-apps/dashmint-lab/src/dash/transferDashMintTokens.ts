@@ -16,7 +16,6 @@ export interface TransferDashMintTokensInput {
   keyManager: DashKeyManager;
   contractId: string;
   recipientId: string;
-  verifyRecipient?: () => Promise<string>;
   amount: bigint;
   log?: Logger;
 }
@@ -26,7 +25,6 @@ export async function transferDashMintTokens({
   keyManager,
   contractId,
   recipientId,
-  verifyRecipient,
   amount,
   log,
 }: TransferDashMintTokensInput): Promise<void> {
@@ -39,20 +37,13 @@ export async function transferDashMintTokens({
   }
 
   const knownSenderId = keyManager.identityId?.toString();
-  if (
-    !verifyRecipient &&
-    knownSenderId &&
-    trimmedRecipientId === knownSenderId
-  ) {
+  if (knownSenderId && trimmedRecipientId === knownSenderId) {
     throw new Error("Cannot transfer tokens to yourself.");
   }
 
   const { identity, identityKey, signer } = await keyManager.getTransfer();
   const senderId = identity.id.toString();
-  const verifiedId = verifyRecipient
-    ? await verifyRecipient()
-    : trimmedRecipientId;
-  if (verifiedId === senderId) {
+  if (trimmedRecipientId === senderId) {
     throw new Error("Cannot transfer tokens to yourself.");
   }
 
@@ -67,7 +58,7 @@ export async function transferDashMintTokens({
     tokenPosition: DASHMINT_TOKEN_POSITION,
     amount,
     senderId,
-    recipientId: verifiedId,
+    recipientId: trimmedRecipientId,
     identityKey,
     signer,
   });

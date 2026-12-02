@@ -26,19 +26,21 @@ export function normalizeDpnsName(input: string): string {
   return lower.endsWith(".dash") ? lower : `${lower}.dash`;
 }
 
-export type RecipientRecheck =
-  | { status: "same" }
-  | { status: "changed"; newId: string }
-  | { status: "gone" };
-
-/** Re-resolves the typed name directly before signing a transfer. */
-export async function recheckRecipient(
+/**
+ * Looks a DPNS name up again right before a transfer is signed. A name can
+ * move to another identity after the form first resolved it, so the caller
+ * compares the returned ID with the one the user was shown. Throws when the
+ * name is no longer registered.
+ */
+export async function recheckDpnsName(
   sdk: DashSdk,
   input: string,
-  shownId: string,
-): Promise<RecipientRecheck> {
+): Promise<string> {
   const id = await resolveDpnsName(sdk, input);
-  if (id === null) return { status: "gone" };
-  if (id === shownId) return { status: "same" };
-  return { status: "changed", newId: id };
+  if (id === null) {
+    throw new Error(
+      `${normalizeDpnsName(input)} is no longer registered. Nothing was sent.`,
+    );
+  }
+  return id;
 }

@@ -1,20 +1,27 @@
 import { useState, type FormEvent } from "react";
 import {
-  isRawIdentityId,
+  classifyRecipientInput,
   type RecipientMode,
 } from "../dash/classifyRecipientInput";
 import {
   DASHMINT_TOKEN_NAME,
   DASHMINT_TOKEN_PLURAL,
 } from "../dash/dashMintToken";
-import { normalizeDpnsName } from "../dash/resolveRecipient";
+import { errorMessage } from "../dash/logger";
+import { normalizeDpnsName, recheckDpnsName } from "../dash/resolveRecipient";
 import { transferDashMintTokens } from "../dash/transferDashMintTokens";
-import type { ResolvedRecipient } from "../hooks/useResolvedRecipient";
-import { useTransferRecipient } from "../hooks/useTransferRecipient";
+import { useDpnsName } from "../hooks/useDpnsName";
+import {
+  useResolvedRecipient,
+  type ResolvedRecipient,
+} from "../hooks/useResolvedRecipient";
 import { truncateId } from "../lib/format";
 import { useSession } from "../session/useSession";
 import { IdentityLink } from "./IdentityLink";
-import { OperationResultNotice } from "./OperationResultNotice";
+import {
+  OperationResultNotice,
+  type OperationResult,
+} from "./OperationResultNotice";
 
 export interface TokenTransferScreenProps {
   contractId: string;
@@ -28,28 +35,51 @@ export function TokenTransferScreen({
   onTransferred,
 }: TokenTransferScreenProps) {
   const session = useSession();
-  const {
-    scope,
-    recipient,
-    setRecipient,
-    clearNotice,
-    mode: recipientMode,
-    resolved,
-    reverseName,
-    trimmed: trimmedRecipient,
-    canSubmit: hasRecipient,
-    confirming,
-    submitting,
-    result,
-    setResult,
-    send,
-  } = useTransferRecipient(session, contractId);
+  const [recipient, setRecipient] = useState("");
   const [amountInput, setAmountInput] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [result, setResult] = useState<OperationResult | null>(null);
+  // Set when the name moved to another identity since it was first resolved;
+  // the next press sends to this ID instead.
+  const [newRecipientId, setNewRecipientId] = useState<string | null>(null);
+
+  const scope = {
+    contractId,
+    identityId: session.identityId,
+    status: session.status,
+  };
   const [prevScope, setPrevScope] = useState(scope);
-  if (scope !== prevScope) {
+  if (
+    scope.contractId !== prevScope.contractId ||
+    scope.identityId !== prevScope.identityId ||
+    scope.status !== prevScope.status
+  ) {
     setPrevScope(scope);
+    setRecipient("");
     setAmountInput("");
+    setResult(null);
+    setSubmitting(false);
+    setNewRecipientId(null);
   }
+
+  const trimmedRecipient = recipient.trim();
+  const recipientMode: RecipientMode = trimmedRecipient
+    ? classifyRecipientInput(trimmedRecipient)
+    : "invalid";
+  const lookup = useResolvedRecipient(
+    session.sdk,
+    recipientMode === "name" || recipientMode === "ambiguous"
+      ? trimmedRecipient
+      : null,
+  );
+  const resolved: ResolvedRecipient = newRecipientId
+    ? { status: "resolved", identityId: newRecipientId }
+    : lookup;
+  const idForReverse =
+    recipientMode === "ambiguous" && resolved.status === "not-found"
+      ? trimmedRecipient
+      : null;
+  const reverseName = useDpnsName(session.sdk, idForReverse);
 
   const amount = parseWholeTokenAmount(amountInput);
   const amountError = amountInput.trim()
@@ -59,40 +89,66 @@ export function TokenTransferScreen({
         ? `Insufficient ${DASHMINT_TOKEN_NAME} balance.`
         : null
     : null;
+  const resolvedId =
+    resolved.status === "resolved" ? resolved.identityId : null;
+  const nameBlocksSubmit =
+    recipientMode === "name" && resolved.status !== "resolved";
+  const ambiguousResolving =
+    recipientMode === "ambiguous" && resolved.status === "resolving";
   const canSubmit =
     !!session.sdk &&
     !!session.keyManager &&
-    hasRecipient &&
+    !!trimmedRecipient &&
+    recipientMode !== "invalid" &&
     amount !== null &&
-    amountError === null;
+    amountError === null &&
+    !nameBlocksSubmit &&
+    !ambiguousResolving;
 
-  function handleSubmit(e: FormEvent) {
+  async function handleSubmit(e: FormEvent) {
     e.preventDefault();
-    const { sdk, keyManager, log } = session;
-    if (!sdk || !keyManager || !canSubmit || amount === null) return;
+    if (!session.sdk || !session.keyManager || !canSubmit || amount === null) {
+      return;
+    }
 
-    void send(
-      (recipientId, verifyRecipient) =>
-        transferDashMintTokens({
-          sdk,
-          keyManager,
-          contractId,
-          recipientId,
-          verifyRecipient,
-          amount,
-          log,
-        }),
-      () => {
-        setRecipient("");
-        setAmountInput("");
-        setResult({
-          kind: "success",
-          message: `${DASHMINT_TOKEN_NAME} tokens transferred successfully.`,
-        });
-        onTransferred?.();
-      },
-      () => onTransferred?.(),
-    );
+    const recipientId = resolvedId ?? trimmedRecipient;
+    setSubmitting(true);
+    setResult(null);
+    try {
+      // A DPNS name can move to another identity after it was looked up, so
+      // check it again and send nothing until the user sees the new ID.
+      if (resolvedId) {
+        const currentId = await recheckDpnsName(session.sdk, trimmedRecipient);
+        if (currentId !== resolvedId) {
+          setNewRecipientId(currentId);
+          setResult({
+            kind: "error",
+            message: `${normalizeDpnsName(trimmedRecipient)} now points to a different identity. Nothing was sent.`,
+          });
+          return;
+        }
+      }
+      await transferDashMintTokens({
+        sdk: session.sdk,
+        keyManager: session.keyManager,
+        contractId,
+        recipientId,
+        amount,
+        log: session.log,
+      });
+      setResult({
+        kind: "success",
+        message: `${DASHMINT_TOKEN_NAME} tokens transferred successfully.`,
+      });
+      setRecipient("");
+      setNewRecipientId(null);
+      setAmountInput("");
+      onTransferred?.();
+    } catch (err) {
+      setResult({ kind: "error", message: errorMessage(err) });
+    } finally {
+      setSubmitting(false);
+    }
   }
 
   return (
@@ -131,10 +187,9 @@ export function TokenTransferScreen({
             inputMode="numeric"
             required
             value={amountInput}
-            disabled={submitting}
             onChange={(e) => {
               setAmountInput(e.target.value);
-              clearNotice();
+              if (result) setResult(null);
             }}
             placeholder="1"
             className="h-9 rounded-md border border-line bg-bg px-3 font-mono text-[13px] text-ink outline-none transition focus:border-accent-dim"
@@ -152,8 +207,11 @@ export function TokenTransferScreen({
             type="text"
             required
             value={recipient}
-            disabled={submitting}
-            onChange={(e) => setRecipient(e.target.value)}
+            onChange={(e) => {
+              setRecipient(e.target.value);
+              setNewRecipientId(null);
+              if (result) setResult(null);
+            }}
             placeholder="alice.dash or identity ID"
             className="h-9 rounded-md border border-line bg-bg px-3 font-mono text-[13px] text-ink outline-none transition focus:border-accent-dim"
           />
@@ -189,7 +247,7 @@ export function TokenTransferScreen({
           >
             {submitting
               ? "Transferring..."
-              : confirming
+              : newRecipientId
                 ? "Send to new identity"
                 : "Transfer"}
           </button>
@@ -198,7 +256,9 @@ export function TokenTransferScreen({
             disabled={submitting}
             onClick={() => {
               setRecipient("");
+              setNewRecipientId(null);
               setAmountInput("");
+              setResult(null);
             }}
             className="flex-1 rounded-md border border-line bg-transparent px-4 py-2 text-[13px] font-medium text-ink-3 transition hover:border-line-2 hover:text-ink-2 disabled:cursor-not-allowed disabled:text-ink-4"
           >
@@ -219,7 +279,7 @@ function parseWholeTokenAmount(input: string): bigint | null {
 
 interface HintProps {
   mode: RecipientMode;
-  resolved: ResolvedRecipient;
+  resolved: ReturnType<typeof useResolvedRecipient>;
   reverseName: string | null;
   trimmed: string;
 }
@@ -247,10 +307,7 @@ function RecipientHint({ mode, resolved, reverseName, trimmed }: HintProps) {
     );
   }
 
-  if (
-    resolved.status === "gone" ||
-    (resolved.status === "not-found" && !isRawIdentityId(trimmed))
-  ) {
+  if (mode === "name") {
     return (
       <span className="text-[10px] text-rose-400">
         No identity found for &ldquo;{normalizeDpnsName(trimmed)}&rdquo;.
@@ -292,7 +349,7 @@ function TransferTarget({ mode, resolved, reverseName, trimmed }: HintProps) {
     );
   }
 
-  if (resolved.status === "not-found" && isRawIdentityId(trimmed)) {
+  if (mode === "ambiguous") {
     return (
       <span className="text-accent">
         <IdentityLink identityId={trimmed} />

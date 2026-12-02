@@ -7,7 +7,7 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { TokenTransferScreen } from "../src/components/TokenTransferScreen";
 import type { DashKeyManager, DashSdk } from "../src/dash/types";
@@ -18,11 +18,13 @@ const {
   mockTransferDashMintTokens,
   mockUseDpnsName,
   mockUseResolvedRecipient,
+  mockRecheckDpnsName,
 } = vi.hoisted(() => ({
   mockUseSession: vi.fn(),
   mockTransferDashMintTokens: vi.fn(),
   mockUseDpnsName: vi.fn(),
   mockUseResolvedRecipient: vi.fn(),
+  mockRecheckDpnsName: vi.fn(),
 }));
 
 vi.mock("../src/session/useSession", () => ({
@@ -41,25 +43,29 @@ vi.mock("../src/hooks/useResolvedRecipient", () => ({
   useResolvedRecipient: mockUseResolvedRecipient,
 }));
 
+vi.mock("../src/dash/resolveRecipient", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../src/dash/resolveRecipient")>()),
+  recheckDpnsName: mockRecheckDpnsName,
+}));
+
 const sessionValue = {
   status: "authenticated",
-  sdk: {
-    dpns: {
-      resolveName: vi.fn(async (name: string) =>
-        name === `${SAMPLE_ID.toLowerCase()}.dash` ? undefined : SAMPLE_ID,
-      ),
-    },
-  } as unknown as DashSdk,
+  sdk: {} as DashSdk,
   keyManager: {} as DashKeyManager,
   identityId: "sender-1",
   log: vi.fn(),
 };
 
 const SAMPLE_ID = "5LmvdJbGAtnk2Z3y5bwa2YcX9hk5GhVePtkT21a2mxAn";
+const OTHER_ID = "GgZekwh38XcWQTyWWWvmw6CEYFnLU7yiZFPWZEjqKHit";
 const idle: ResolvedRecipient = { status: "idle" };
 function resolved(identityId: string): ResolvedRecipient {
   return { status: "resolved", identityId };
 }
+
+beforeEach(() => {
+  mockRecheckDpnsName.mockResolvedValue(SAMPLE_ID);
+});
 
 afterEach(() => {
   cleanup();
@@ -194,11 +200,7 @@ describe("TokenTransferScreen", () => {
     mockUseSession.mockReturnValue(sessionValue);
     mockUseDpnsName.mockReturnValue(null);
     mockUseResolvedRecipient.mockReturnValue(resolved(SAMPLE_ID));
-    mockTransferDashMintTokens.mockImplementationOnce(
-      async ({ verifyRecipient }) => {
-        await verifyRecipient();
-      },
-    );
+    mockTransferDashMintTokens.mockResolvedValueOnce(undefined);
 
     render(
       <TokenTransferScreen
@@ -221,22 +223,58 @@ describe("TokenTransferScreen", () => {
         keyManager: sessionValue.keyManager,
         contractId: "contract-1",
         recipientId: SAMPLE_ID,
-        verifyRecipient: expect.any(Function),
         amount: 2n,
         log: sessionValue.log,
       });
     });
   });
 
+  it("sends nothing until the user confirms a name that moved to another identity", async () => {
+    mockUseSession.mockReturnValue(sessionValue);
+    mockUseDpnsName.mockReturnValue(null);
+    mockUseResolvedRecipient.mockReturnValue(resolved(SAMPLE_ID));
+    mockRecheckDpnsName.mockResolvedValue(OTHER_ID);
+    mockTransferDashMintTokens.mockResolvedValueOnce(undefined);
+
+    render(
+      <TokenTransferScreen
+        contractId="contract-1"
+        dashMintTokenBalance={10n}
+      />,
+    );
+
+    fireEvent.change(screen.getByLabelText("Amount"), {
+      target: { value: "2" },
+    });
+    fireEvent.change(screen.getByLabelText("Recipient identity or DPNS name"), {
+      target: { value: "alice.dash" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Transfer" }));
+
+    await waitFor(() => {
+      expect(screen.getByRole("alert").textContent).toContain(
+        "alice.dash now points to a different identity. Nothing was sent.",
+      );
+    });
+    expect(mockTransferDashMintTokens).not.toHaveBeenCalled();
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Send to new identity" }),
+    );
+
+    await waitFor(() => {
+      expect(mockTransferDashMintTokens).toHaveBeenCalledWith(
+        expect.objectContaining({ recipientId: OTHER_ID, amount: 2n }),
+      );
+    });
+    expect(mockTransferDashMintTokens).toHaveBeenCalledTimes(1);
+  });
+
   it("submits trimmed raw identity input when DPNS resolution does not match", async () => {
     mockUseSession.mockReturnValue(sessionValue);
     mockUseDpnsName.mockReturnValue(null);
     mockUseResolvedRecipient.mockReturnValue({ status: "not-found" });
-    mockTransferDashMintTokens.mockImplementationOnce(
-      async ({ verifyRecipient }) => {
-        await verifyRecipient();
-      },
-    );
+    mockTransferDashMintTokens.mockResolvedValueOnce(undefined);
 
     render(
       <TokenTransferScreen
@@ -267,11 +305,7 @@ describe("TokenTransferScreen", () => {
     mockUseSession.mockReturnValue(sessionValue);
     mockUseDpnsName.mockReturnValue(null);
     mockUseResolvedRecipient.mockReturnValue(resolved(SAMPLE_ID));
-    mockTransferDashMintTokens.mockImplementationOnce(
-      async ({ verifyRecipient }) => {
-        await verifyRecipient();
-      },
-    );
+    mockTransferDashMintTokens.mockResolvedValueOnce(undefined);
 
     render(
       <TokenTransferScreen
@@ -385,11 +419,7 @@ describe("TokenTransferScreen", () => {
     mockUseSession.mockReturnValue(sessionValue);
     mockUseDpnsName.mockReturnValue(null);
     mockUseResolvedRecipient.mockReturnValue(resolved(SAMPLE_ID));
-    mockTransferDashMintTokens.mockImplementationOnce(
-      async ({ verifyRecipient }) => {
-        await verifyRecipient();
-      },
-    );
+    mockTransferDashMintTokens.mockResolvedValueOnce(undefined);
 
     render(
       <TokenTransferScreen
