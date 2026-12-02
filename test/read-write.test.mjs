@@ -137,7 +137,9 @@ describe('Write tutorials (sequential)', { concurrency: 1 }, () => {
   });
 
   it('name-register', { timeout: 120_000 }, async () => {
-    const label = `test-${Date.now()}-${Math.random()
+    // "lookup" contains l and o, so the homograph-safe normalizedLabel
+    // differs from the lowercased label in every run.
+    const label = `lookup-${Date.now()}-${Math.random()
       .toString(36)
       .slice(2, 6)}`;
     const result = await runTutorial(
