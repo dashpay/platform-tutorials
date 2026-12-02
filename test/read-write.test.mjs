@@ -38,14 +38,11 @@ describe('Write tutorials (sequential)', { concurrency: 1 }, () => {
       '1-Identities-and-Names/identity-register.mjs',
       { timeoutMs: 180_000 },
     );
-
-    // This tutorial has a known SDK bug workaround — it may extract the
-    // identity ID from an error message.  Either path prints "Identity registered!".
-    assert.match(
-      result.stdout,
-      /Identity registered!/,
-      `Expected identity registration output.\nSTDOUT: ${result.stdout}\nSTDERR: ${result.stderr}`,
-    );
+    assertTutorialSuccess(result, {
+      name: 'identity-register',
+      expectedPatterns: ['Identity registered!'],
+      errorPatterns: ['Something went wrong'],
+    });
     console.log(result.stdout);
   });
 
@@ -140,7 +137,9 @@ describe('Write tutorials (sequential)', { concurrency: 1 }, () => {
   });
 
   it('name-register', { timeout: 120_000 }, async () => {
-    const label = `test-${Date.now()}-${Math.random()
+    // "lookup" contains l and o, so the homograph-safe normalizedLabel
+    // differs from the lowercased label in every run.
+    const label = `lookup-${Date.now()}-${Math.random()
       .toString(36)
       .slice(2, 6)}`;
     const result = await runTutorial(

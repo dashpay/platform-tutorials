@@ -107,7 +107,6 @@ The authoritative, user-facing limitations list lives in [README.md](README.md#l
 - Writes the three member IDs to **`token-ops/.env`** as `VITE_TOKEN_OPS_MEMBER_1_ID` / `_2_ID` / `_3_ID` (owner index 0 gets no env key). The Settings tab defaults its register-contract group members to these.
 - Imports `Identity`/`Identifier` from the **repo-root** SDK copy (not the bare specifier) to avoid a dual-module `instanceof` break under Node 22.
 - Idempotent on both axes: skips creating any identity that already resolves on-chain; only tops up balances below the role floor (`OWNER_MIN_CREDITS = 60_000_000_000n`, `MEMBER_MIN_CREDITS = 1_000_000_000n`).
-- Carries the platform issue #3095 workaround (proof verification fails but the identity was created — the created ID is recovered from the error message).
 
 ## Testing
 
