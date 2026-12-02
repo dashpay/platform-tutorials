@@ -285,6 +285,42 @@ describe("TransferModal", () => {
     );
   });
 
+  it("drops a pending new identity when the recipient is edited or another card opens", async () => {
+    mockUseSession.mockReturnValue(sessionValue);
+    mockUseDpnsName.mockReturnValue(null);
+    mockUseResolvedRecipient.mockReturnValue(resolved(SAMPLE_ID));
+    mockRecheckDpnsName.mockResolvedValue(OTHER_ID);
+
+    const view = render(<TransferModal card={card} onClose={vi.fn()} />);
+
+    async function reachConfirmation() {
+      fireEvent.change(
+        screen.getByPlaceholderText("alice.dash or identity ID"),
+        { target: { value: "alice.dash" } },
+      );
+      await act(async () => {
+        fireEvent.click(screen.getByRole("button", { name: "Transfer" }));
+      });
+      expect(
+        screen.getByRole("button", { name: "Send to new identity" }),
+      ).toBeTruthy();
+    }
+
+    await reachConfirmation();
+    fireEvent.change(screen.getByPlaceholderText("alice.dash or identity ID"), {
+      target: { value: "alice" },
+    });
+    expect(screen.getByRole("button", { name: "Transfer" })).toBeTruthy();
+    expect(screen.getByText(/Transferring/).innerHTML).toContain(SAMPLE_ID);
+
+    await reachConfirmation();
+    view.rerender(
+      <TransferModal card={{ ...card, id: "card-2" }} onClose={vi.fn()} />,
+    );
+    expect(screen.getByRole("button", { name: "Transfer" })).toBeTruthy();
+    expect(mockTransferCard).not.toHaveBeenCalled();
+  });
+
   it("sends nothing when the name is no longer registered", async () => {
     mockUseSession.mockReturnValue(sessionValue);
     mockUseDpnsName.mockReturnValue(null);

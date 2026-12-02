@@ -270,6 +270,81 @@ describe("TokenTransferScreen", () => {
     expect(mockTransferDashMintTokens).toHaveBeenCalledTimes(1);
   });
 
+  it("sends nothing when the name is no longer registered", async () => {
+    mockUseSession.mockReturnValue(sessionValue);
+    mockUseDpnsName.mockReturnValue(null);
+    mockUseResolvedRecipient.mockReturnValue(resolved(SAMPLE_ID));
+    mockRecheckDpnsName.mockRejectedValue(
+      new Error("alice.dash is no longer registered. Nothing was sent."),
+    );
+
+    render(
+      <TokenTransferScreen
+        contractId="contract-1"
+        dashMintTokenBalance={10n}
+      />,
+    );
+
+    fireEvent.change(screen.getByLabelText("Amount"), {
+      target: { value: "2" },
+    });
+    fireEvent.change(screen.getByLabelText("Recipient identity or DPNS name"), {
+      target: { value: "alice.dash" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Transfer" }));
+
+    await waitFor(() => {
+      expect(screen.getByRole("alert").textContent).toContain(
+        "alice.dash is no longer registered. Nothing was sent.",
+      );
+    });
+    expect(mockTransferDashMintTokens).not.toHaveBeenCalled();
+  });
+
+  it("drops a pending new identity when the recipient is edited or cleared, or the session changes", async () => {
+    mockUseSession.mockReturnValue(sessionValue);
+    mockUseDpnsName.mockReturnValue(null);
+    mockUseResolvedRecipient.mockReturnValue(resolved(SAMPLE_ID));
+    mockRecheckDpnsName.mockResolvedValue(OTHER_ID);
+
+    const view = render(
+      <TokenTransferScreen
+        contractId="contract-1"
+        dashMintTokenBalance={10n}
+      />,
+    );
+    const recipient = screen.getByLabelText("Recipient identity or DPNS name");
+
+    async function reachConfirmation() {
+      fireEvent.change(screen.getByLabelText("Amount"), {
+        target: { value: "2" },
+      });
+      fireEvent.change(recipient, { target: { value: "alice.dash" } });
+      fireEvent.click(screen.getByRole("button", { name: "Transfer" }));
+      await screen.findByRole("button", { name: "Send to new identity" });
+    }
+
+    await reachConfirmation();
+    fireEvent.change(recipient, { target: { value: "alice" } });
+    expect(screen.getByRole("button", { name: "Transfer" })).toBeTruthy();
+    expect(screen.getByText(/Sending/).innerHTML).toContain(SAMPLE_ID);
+
+    await reachConfirmation();
+    fireEvent.click(screen.getByRole("button", { name: "Clear" }));
+    expect(screen.getByRole("button", { name: "Transfer" })).toBeTruthy();
+
+    await reachConfirmation();
+    mockUseSession.mockReturnValue({ ...sessionValue, identityId: "sender-2" });
+    view.rerender(
+      <TokenTransferScreen
+        contractId="contract-1"
+        dashMintTokenBalance={10n}
+      />,
+    );
+    expect(screen.getByRole("button", { name: "Transfer" })).toBeTruthy();
+    expect(mockTransferDashMintTokens).not.toHaveBeenCalled();
+  });
+
   it("submits trimmed raw identity input when DPNS resolution does not match", async () => {
     mockUseSession.mockReturnValue(sessionValue);
     mockUseDpnsName.mockReturnValue(null);
@@ -299,6 +374,7 @@ describe("TokenTransferScreen", () => {
         }),
       );
     });
+    expect(mockRecheckDpnsName).not.toHaveBeenCalled();
   });
 
   it("trims whole-token amount input before submitting", async () => {
