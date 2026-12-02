@@ -320,10 +320,10 @@ test.describe("Authenticated flows (auth-gated)", () => {
 
   // ─── SetPrice round-trip (write-tier) ─────────────────────────────────────
 
-  // This is the only auth-gated spec that mutates chain state. Platform can't
-  // take a card off sale, so the spec only reprices a card it already uses,
-  // moving it between two positive prices. It never lists a card: list one at
-  // 12,345 credits by hand to enable it. No funds move.
+  // This is the only auth-gated spec that mutates chain state. DashMint Lab
+  // can't take a card off sale yet, so the spec only reprices a card it
+  // already uses, moving it between two positive prices. It never lists a
+  // card: list one at 12,345 credits by hand to enable it. No funds move.
   const PRICE_A = { value: "12345", chip: /(?<![\d,])12,345\s*cr/ };
   const PRICE_B = { value: "54321", chip: /(?<![\d,])54,321\s*cr/ };
 
@@ -363,7 +363,7 @@ test.describe("Authenticated flows (auth-gated)", () => {
     await expect(dialog).toBeVisible();
     await expect(dialog.getByText(/currently listed at/i)).toBeVisible();
     await expect(
-      dialog.getByText(/platform can.t take a card off sale/i),
+      dialog.getByText(/dashmint lab can.t take a card off sale yet/i),
     ).toBeVisible();
     await expect(
       dialog.getByRole("button", { name: /remove from sale/i }),

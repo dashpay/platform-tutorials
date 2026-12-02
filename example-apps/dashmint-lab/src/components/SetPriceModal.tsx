@@ -127,8 +127,8 @@ export function SetPriceModal({ card, onClose, onPriced }: SetPriceModalProps) {
 
             <p className="text-[12px] leading-[1.45] text-ink-3">
               {hasCurrentPrice || zeroPrice
-                ? "Platform can’t take a card off sale. Change the price, or transfer the card."
-                : "Once listed, a card can’t be taken off sale. You can change the price or transfer the card."}
+                ? "DashMint Lab can’t take a card off sale yet. Change the price, or transfer the card."
+                : "Once listed, a card can’t be taken off sale in DashMint Lab yet. You can change the price or transfer the card."}
             </p>
 
             {result && <OperationResultNotice result={result} />}

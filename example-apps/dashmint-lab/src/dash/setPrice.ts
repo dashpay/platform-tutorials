@@ -2,10 +2,11 @@
  * Set the sale price on a card.
  *
  * Pricing a card adds a `$price` field to the document on-chain, which is
- * what the Marketplace tab filters by. Platform has no way to take a card
- * off sale: a price of 0 leaves it listed at 0, and a purchase at 0 doesn't
- * go through, so prices below 1 are rejected here. Only a purchase or a
- * transfer clears `$price`.
+ * what the Marketplace tab filters by. A price of 0 doesn't take a card off
+ * sale: it stays listed at 0 (dashpay/platform#4405), so prices below 1 are
+ * rejected here. Only a purchase or a transfer clears `$price`. A transfer to
+ * the card's own owner would clear it, but evo-sdk 5.1.1 refuses one
+ * (dashpay/platform#6438); see CLAUDE.md.
  *
  * SDK method: sdk.documents.setPrice({ document, price, identityKey, signer })
  */
@@ -34,7 +35,7 @@ export async function setPrice({
   const priceBig = typeof price === "bigint" ? price : BigInt(price);
   if (priceBig < 1n) {
     throw new Error(
-      "Price must be at least 1 credit. Platform can't take a card off sale; change the price or transfer the card.",
+      "Price must be at least 1 credit. A price of 0 keeps the card listed; change the price or transfer the card.",
     );
   }
 

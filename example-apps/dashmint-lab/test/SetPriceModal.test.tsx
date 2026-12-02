@@ -210,7 +210,7 @@ describe("SetPriceModal", () => {
     ).toBeNull();
     expect(
       screen.getByText(
-        "Platform can’t take a card off sale. Change the price, or transfer the card.",
+        "DashMint Lab can’t take a card off sale yet. Change the price, or transfer the card.",
       ),
     ).toBeTruthy();
     expect(screen.getByRole("button", { name: "Update price" })).toBeTruthy();
@@ -222,7 +222,9 @@ describe("SetPriceModal", () => {
     render(<SetPriceModal card={unlistedCard} onClose={vi.fn()} />);
 
     expect(
-      screen.getByText(/Once listed, a card can’t be taken off sale\./),
+      screen.getByText(
+        /Once listed, a card can’t be taken off sale in DashMint Lab yet\./,
+      ),
     ).toBeTruthy();
   });
 

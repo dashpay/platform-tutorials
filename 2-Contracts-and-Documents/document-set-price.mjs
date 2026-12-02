@@ -1,7 +1,8 @@
 import { setupDashClient } from '../setupDashClient.mjs';
 
-// Price in credits. Platform has no way to take a document off sale: a price
-// of 0 leaves it listed at 0. Only a purchase or a transfer clears the price.
+// Price in credits. A price of 0 doesn't take a document off sale: it stays
+// listed at 0 (dashpay/platform#4405). Only a purchase or a transfer clears
+// the price.
 const MAX_PRICE = 2n ** 63n - 1n;
 const priceInput = process.env.DOCUMENT_PRICE ?? '100000000';
 if (

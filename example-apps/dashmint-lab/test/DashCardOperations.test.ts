@@ -117,7 +117,7 @@ describe("card operation wrappers", () => {
     "setPrice rejects a price below 1 (%s) before starting a mutation",
     async (price) => {
       await expect(setPrice({ ...baseParams, price })).rejects.toThrow(
-        "Price must be at least 1 credit. Platform can't take a card off sale; change the price or transfer the card.",
+        "Price must be at least 1 credit. A price of 0 keeps the card listed; change the price or transfer the card.",
       );
 
       expect(mockWithAuthedCard).not.toHaveBeenCalled();
