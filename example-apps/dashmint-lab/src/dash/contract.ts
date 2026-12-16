@@ -211,7 +211,7 @@ export async function registerContract({
 
 /**
  * Ensure a card data contract exists for this app. If a contract ID is
- * already persisted in localStorage (or passed in), we reuse it. Otherwise
+ * already persisted in localStorage (or passed in), reuse it. Otherwise
  * publish a fresh contract owned by the signed-in identity and persist its
  * ID for next time.
  */

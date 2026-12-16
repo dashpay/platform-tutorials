@@ -31,7 +31,7 @@ try {
     fullValidation: true,
   });
 
-  // Publish the contract to the platform
+  // Publish the contract to Platform
   const publishedContract = await sdk.contracts.publish({
     dataContract,
     identityKey,

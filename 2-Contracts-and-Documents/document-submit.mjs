@@ -21,7 +21,7 @@ try {
     ownerId: identity.id,
   });
 
-  // Submit the document to the platform
+  // Submit the document to Platform
   await sdk.documents.create({
     document,
     identityKey,

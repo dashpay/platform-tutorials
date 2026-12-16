@@ -9,7 +9,7 @@ const DATA_CONTRACT_ID =
   process.env.DATA_CONTRACT_ID ||
   'FW3DHrQiG24VqzPY4ARenMgjEPpBNuEQTZckV8hbVCG4';
 
-// Replace with your existing document ID from the Submit Documents tutorial
+// Replace with your existing document ID from the Submit documents tutorial
 const DOCUMENT_ID = process.env.DOCUMENT_ID || 'YOUR_DOCUMENT_ID';
 
 try {
@@ -36,7 +36,7 @@ try {
     id: DOCUMENT_ID,
   });
 
-  // Submit the replacement to the platform
+  // Submit the replacement to Platform
   await sdk.documents.replace({
     document,
     identityKey,

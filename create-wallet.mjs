@@ -10,14 +10,14 @@ try {
       ? await wallet.derivationPathBip44Testnet(0, 0, 0)
       : await wallet.derivationPathBip44Mainnet(0, 0, 0);
 
-  // Derive the first BIP44 key to get a platform address
+  // Derive the first BIP44 key to get a Platform address
   const keyInfo = await wallet.deriveKeyFromSeedWithPath({
     mnemonic,
     path: pathInfo.path,
     network,
   });
 
-  // Get the platform address (bech32m) from the private key
+  // Get the Platform address (bech32m) from the private key
   const privateKey = PrivateKey.fromWIF(keyInfo.toObject().privateKeyWif);
   const signer = new PlatformAddressSigner();
   const address = signer.addKey(privateKey).toBech32m(network);

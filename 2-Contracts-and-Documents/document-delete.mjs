@@ -13,7 +13,7 @@ const DATA_CONTRACT_ID =
 const DOCUMENT_ID = process.env.DOCUMENT_ID || 'YOUR_DOCUMENT_ID';
 
 try {
-  // Delete the document from the platform
+  // Delete the document from Platform
   await sdk.documents.delete({
     document: {
       id: DOCUMENT_ID,

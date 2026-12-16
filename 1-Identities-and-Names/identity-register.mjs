@@ -14,7 +14,7 @@ try {
     identity.addPublicKey(key.toIdentityPublicKey());
   });
 
-  // Create the identity on-chain, funded from the platform address
+  // Create the identity on-chain, funded from the Platform address
   const result = await sdk.addresses.createIdentity({
     identity,
     inputs: [
