@@ -28,7 +28,7 @@ try {
     throw new Error(`Name "${NAME_LABEL}.dash" was not found`);
   }
 
-  // Buying your own listing is rejected by the platform
+  // Buying your own listing is rejected by Platform
   if (document.ownerId.toString() === identity.id.toString()) {
     throw new Error(`"${NAME_LABEL}.dash" is already owned by ${identity.id}`);
   }

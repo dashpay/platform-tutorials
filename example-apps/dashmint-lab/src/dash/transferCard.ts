@@ -2,7 +2,7 @@
  * Transfer a card (NFT document) to another identity.
  *
  * Gotcha (see tutorial/nft/CLAUDE.md): transfer uses the AUTHENTICATION
- * key, not the TRANSFER purpose key. The Platform rejects TRANSFER-purpose
+ * key, not the TRANSFER purpose key. Platform rejects TRANSFER-purpose
  * keys for document state transitions.
  *
  * SDK method: sdk.documents.transfer({ document, recipientId, identityKey, signer })

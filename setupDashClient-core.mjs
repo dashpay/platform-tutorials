@@ -105,7 +105,7 @@ export async function dip13KeyPath(network, identityIndex, keyIndex) {
 /**
  * Create and connect an EvoSDK client for the selected network.
  *
- * The platform protocol version is deliberately left unset so the SDK
+ * The Platform protocol version is deliberately left unset so the SDK
  * negotiates it with the network: it starts from a conservative version and
  * ratchets up to whatever the network reports, capped at the newest version
  * the SDK itself understands. Pinning it via the `version` option disables
@@ -483,9 +483,9 @@ class IdentityKeyManager {
 // ---------------------------------------------------------------------------
 
 /**
- * Manages platform address keys and signing for address operations.
+ * Manages Platform address keys and signing for address operations.
  *
- * Parallel to IdentityKeyManager but for platform address operations.
+ * Parallel to IdentityKeyManager but for Platform address operations.
  * Derives BIP44 keys from a mnemonic and provides ready-to-use
  * PlatformAddressSigner instances.
  *
@@ -511,7 +511,7 @@ class AddressKeyManager {
 
   /**
    * Create an AddressKeyManager from a BIP39 mnemonic.
-   * Derives platform address keys using BIP44 paths.
+   * Derives Platform address keys using BIP44 paths.
    *
    * @param {object} opts
    * @param {EvoSDK} opts.sdk - Connected EvoSDK instance

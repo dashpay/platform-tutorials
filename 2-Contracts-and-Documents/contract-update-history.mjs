@@ -5,7 +5,7 @@ const { sdk, keyManager } = await setupDashClient();
 const { identityKey, signer } = await keyManager.getAuth();
 
 // Edit these values for your environment
-// Your contract ID from the Register a Data Contract tutorial
+// Your contract ID from the Register a data contract tutorial
 const DATA_CONTRACT_ID =
   process.env.DATA_CONTRACT_ID || 'YOUR_DATA_CONTRACT_ID';
 const DOCUMENT_TYPE = 'note';

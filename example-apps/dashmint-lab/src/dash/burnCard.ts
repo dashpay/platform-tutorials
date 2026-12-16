@@ -1,5 +1,5 @@
 /**
- * Burn a card — permanently delete the document from the Platform.
+ * Burn a card — permanently delete the document from Platform.
  *
  * Unlike the other mutations, burn does NOT need the full fetched Document:
  * the delete API only needs enough identifying fields to locate the target.
